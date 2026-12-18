@@ -34,6 +34,13 @@ export interface Doc {
 // Colors chosen to read well on both light and dark backgrounds.
 export const PALETTE = ['#e5484d', '#3e63dd', '#30a46c', '#8e4ec6', '#f76b15', '#12a594', '#d6409f', '#a18072']
 
+/** Color picker presets: vivid row, softer row, deep row. */
+export const PRESETS = [
+  '#e5484d', '#f76b15', '#ffc53d', '#30a46c', '#12a594', '#0090ff', '#3e63dd', '#8e4ec6',
+  '#d6409f', '#e54666', '#ffa057', '#8db654', '#00a2c7', '#6e56cf', '#ab4aba', '#a18072',
+  '#ce2c31', '#cc4e00', '#978365', '#218358', '#0d74ce', '#5b5bd6', '#8b8d98', '#60646c',
+]
+
 let counter = 0
 export const newId = () => `l${Date.now().toString(36)}${(counter++).toString(36)}`
 

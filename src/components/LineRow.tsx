@@ -7,8 +7,9 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/component
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { LineResult } from '@/lang/evaluate'
 import { spaceDim } from '@/lang/values'
-import { PALETTE, useStore, type Line } from '@/state/store'
+import { useStore, type Line } from '@/state/store'
 import { cn } from '@/lib/utils'
+import { ColorPicker } from './ColorPicker'
 import { LineMenuItems } from './LineMenu'
 import { SliderRow } from './SliderRow'
 import { ValueView } from './ValueView'
@@ -185,28 +186,8 @@ function Swatch({ line, onToggle }: { line: Line; onToggle: () => void }) {
             />
           }
         />
-        <PopoverContent align="start" className="w-auto p-2">
-          <div className="grid grid-cols-4 gap-1.5">
-            {PALETTE.map((c) => (
-              <button
-                key={c}
-                type="button"
-                aria-label={c}
-                onClick={() => patch(line.id, { color: c })}
-                className={cn('size-6 rounded-full ring-offset-2 ring-offset-popover', c === line.color && 'ring-2 ring-ring')}
-                style={{ background: c }}
-              />
-            ))}
-          </div>
-          <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-            Custom
-            <input
-              type="color"
-              value={line.color}
-              onChange={(e) => patch(line.id, { color: e.target.value })}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-          </label>
+        <PopoverContent align="start" className="w-auto p-3">
+          <ColorPicker value={line.color} onChange={(c) => patch(line.id, { color: c })} />
         </PopoverContent>
       </Popover>
     </div>

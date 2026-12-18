@@ -49,6 +49,8 @@ interface Anim {
   dur: number
   /** Set for 2D ⇄ 3D transitions; camera-only moves (view cube, projection) leave it out. */
   to?: Mode
+  /** View-cube snaps: the projection to return to once the user orbits away. */
+  restore?: Projection
   a: CamState
   b: CamState
 }
@@ -56,6 +58,14 @@ interface Anim {
 const FOV_3D = 45
 const FOV_FLAT = 0.6
 const DEFAULT_3D = { theta: THREE.MathUtils.degToRad(62), phi: THREE.MathUtils.degToRad(-58) }
+
+/** Drop OrbitControls' leftover damping momentum (private fields, stable across three releases). */
+function killMomentum(c: OrbitControls) {
+  const any = c as unknown as { _sphericalDelta?: THREE.Spherical; _panOffset?: THREE.Vector3; _scale?: number }
+  any._sphericalDelta?.set(0, 0, 0)
+  any._panOffset?.set(0, 0, 0)
+  if (any._scale !== undefined) any._scale = 1
+}
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 /** phi shifted by a multiple of 2π to be as close as possible to `ref` (shortest rotation). */
@@ -94,6 +104,10 @@ export class SceneController {
   private projection: Projection = 'persp'
   private cube: ViewCube
   private gridPlane: GridPlane = 'xy'
+  /** Set while the camera sits on a view-cube face (direction it looks along + projection to restore). */
+  private snapped: { dir: THREE.Vector3; restore: Projection } | null = null
+  /** Non-blocking FOV change that runs while OrbitControls stays live (used when leaving a face view). */
+  private fovTween: { t0: number; from: number; to: number; height: number } | null = null
 
   private itemsRoot = new THREE.Group()
   private drawn = new Map<string, Drawn>()
@@ -202,6 +216,8 @@ export class SceneController {
       return
     }
     if (this.mode === mode) return
+    this.snapped = null
+    this.fovTween = null
     if (this.mode === null || !animate) {
       this.mode = mode
       this.ctrl3.enabled = mode === '3d'
@@ -216,6 +232,8 @@ export class SceneController {
   setProjection(p: Projection, animate = true) {
     if (p === this.projection) return
     this.projection = p
+    this.snapped = null
+    this.fovTween = null
     // In 2D (or mid-transition) the new FOV is picked up by the next move into 3D.
     if (this.mode !== '3d' || this.anim) return
     if (!animate) {
@@ -232,11 +250,16 @@ export class SceneController {
     if (this.mode !== '3d' || this.anim) return
     const a = this.perspState()
     const { theta, phi } = faceAngles(face)
+    // Hopping between faces keeps the projection from before the first snap.
+    const restore = this.snapped?.restore ?? this.projection
+    this.snapped = null
+    this.fovTween = null
     if (this.projection !== 'ortho') {
       this.projection = 'ortho'
       this.onProjectionChange?.('ortho')
     }
-    this.startAnim({ a, b: { target: a.target.clone(), theta, phi: nearestAngle(phi, a.phi), fov: FOV_FLAT, height: a.height } }, 700)
+    const b = { target: a.target.clone(), theta, phi: nearestAngle(phi, a.phi), fov: FOV_FLAT, height: a.height }
+    this.startAnim({ a, b, restore }, 700)
   }
 
   /** Id of the object under a pixel (relative to the viewport), if any. */
@@ -280,6 +303,8 @@ export class SceneController {
 
   /** Reset the camera of the given mode (default: current one). */
   resetView(mode: Mode | null = this.mode) {
+    this.snapped = null
+    this.fovTween = null
     if (mode === '2d') {
       this.orthoHeight = 12
       this.ortho.zoom = 1
@@ -421,6 +446,7 @@ export class SceneController {
       this.ctrl2.enabled = true
     } else {
       this.finish3D(st.target)
+      if (an.restore) this.snapped = { dir: this.persp.getWorldDirection(new THREE.Vector3()), restore: an.restore }
     }
     if (this.pendingMode && this.pendingMode !== this.mode) {
       const m = this.pendingMode
@@ -435,6 +461,7 @@ export class SceneController {
     this.persp.up.set(0, 0, 1)
     this.persp.lookAt(target)
     this.ctrl3.target.copy(target)
+    killMomentum(this.ctrl3)
     this.ctrl3.update()
     this.ctrl3.enabled = this.mode === '3d'
     this.dirty = true
@@ -464,12 +491,45 @@ export class SceneController {
     } else {
       const c = this.mode === '2d' ? this.ctrl2 : this.ctrl3
       if (c.update()) this.dirty = true
+      if (this.mode === '3d') this.followFace(now)
     }
     if (this.dirty) {
       this.dirty = false
       this.render()
       if (this.mouse) this.updateHover()
     }
+  }
+
+  /**
+   * Leaving a view-cube face by orbiting brings back the projection used before
+   * the snap. Panning and zooming keep the face view (the direction is unchanged).
+   */
+  private followFace(now: number) {
+    if (this.snapped) {
+      const d = this.persp.getWorldDirection(new THREE.Vector3())
+      if (d.dot(this.snapped.dir) < Math.cos(THREE.MathUtils.degToRad(0.3))) {
+        const p = this.snapped.restore
+        this.snapped = null
+        if (p !== this.projection) {
+          this.projection = p
+          this.onProjectionChange?.(p)
+          const { height } = this.perspState()
+          this.fovTween = { t0: now, from: this.persp.fov, to: this.fov3, height }
+        }
+      }
+    }
+    const tw = this.fovTween
+    if (!tw) return
+    const s = Math.min(1, (now - tw.t0) / 450)
+    const fov = tw.from * (tw.to / tw.from) ** ease(s)
+    // Keep the visible height at the target constant while the FOV changes (dolly zoom).
+    const t = this.ctrl3.target
+    const dir = this.persp.position.clone().sub(t).normalize()
+    this.persp.position.copy(t).addScaledVector(dir, tw.height / (2 * Math.tan(THREE.MathUtils.degToRad(fov) / 2)))
+    this.persp.fov = fov
+    this.persp.updateProjectionMatrix()
+    this.dirty = true
+    if (s >= 1) this.fovTween = null
   }
 
   private frameCtx(): FrameCtx {

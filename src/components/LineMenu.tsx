@@ -12,8 +12,8 @@ import {
 } from '@/components/ui/context-menu'
 import type { LineResult } from '@/lang/evaluate'
 import { spaceDim } from '@/lang/values'
-import { cn } from '@/lib/utils'
-import { PALETTE, useStore } from '@/state/store'
+import { useStore } from '@/state/store'
+import { ColorPicker } from './ColorPicker'
 
 interface Props {
   id: string
@@ -79,21 +79,8 @@ export function LineMenuItems({ id, result, fromViewport }: Props) {
             <ContextMenuSubTrigger>
               <Palette /> Color
             </ContextMenuSubTrigger>
-            <ContextMenuSubContent className="w-auto p-2">
-              <div className="grid grid-cols-4 gap-1.5">
-                {PALETTE.map((c) => (
-                  <ContextMenuItem
-                    key={c}
-                    aria-label={c}
-                    onClick={() => s.patch(id, { color: c })}
-                    className={cn(
-                      'size-6 rounded-full p-0 ring-offset-2 ring-offset-popover focus:ring-2 focus:ring-ring',
-                      c === line.color && 'ring-2 ring-ring',
-                    )}
-                    style={{ background: c }}
-                  />
-                ))}
-              </div>
+            <ContextMenuSubContent className="w-auto p-3">
+              <ColorPicker value={line.color} onChange={(c) => s.patch(id, { color: c })} />
             </ContextMenuSubContent>
           </ContextMenuSub>
         </>

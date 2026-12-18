@@ -152,3 +152,14 @@
     font-weight: 600;
     font-style: italic;
 }
+
+/* View-cube neighbour tabs */
+.vp-cube-tab {
+    background: color-mix(in oklab, var(--background) 85%, transparent);
+    border-color: var(--border);
+    backdrop-filter: blur(4px);
+    transition: background-color 120ms;
+}
+.vp-cube-tab:hover {
+    background: var(--muted);
+}

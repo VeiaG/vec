@@ -1,5 +1,7 @@
 // Orientation cube in the corner of the 3D view. It mirrors the main camera's
 // rotation; clicking a face asks the scene to look straight at that face.
+// While the camera looks straight at a face, small tabs around the cube show
+// the four neighbouring faces (in their on-screen directions) for one-click hops.
 
 import * as THREE from 'three'
 import { AXIS_COLORS } from './common'
@@ -21,11 +23,38 @@ const FACE_COLOR: Record<Face, string> = {
   bottom: AXIS_COLORS.z,
 }
 
+/** Outward normal of each face in world (Z-up) coordinates. */
+const FACE_NORMAL: Record<Face, THREE.Vector3> = {
+  right: new THREE.Vector3(1, 0, 0),
+  left: new THREE.Vector3(-1, 0, 0),
+  back: new THREE.Vector3(0, 1, 0),
+  front: new THREE.Vector3(0, -1, 0),
+  top: new THREE.Vector3(0, 0, 1),
+  bottom: new THREE.Vector3(0, 0, -1),
+}
+
+/** The face whose normal is closest to `v`, and how close (cosine). */
+function nearestFace(v: THREE.Vector3): [Face, number] {
+  let best: Face = 'top'
+  let bestDot = -Infinity
+  for (const f of Object.keys(FACE_NORMAL) as Face[]) {
+    const d = FACE_NORMAL[f].dot(v)
+    if (d > bestDot) {
+      bestDot = d
+      best = f
+    }
+  }
+  return [best, bestDot]
+}
+
 const SIZE = 104
+const MARGIN = 20 // room around the cube for the neighbour tabs
+type Side = 'up' | 'down' | 'left' | 'right'
 
 export class ViewCube {
-  readonly el: HTMLCanvasElement
+  readonly el: HTMLDivElement
   onPick?: (face: Face) => void
+  private canvas: HTMLCanvasElement
   private renderer: THREE.WebGLRenderer
   private scene = new THREE.Scene()
   private camera = new THREE.OrthographicCamera(-1.1, 1.1, 1.1, -1.1, 0.1, 10)
@@ -33,16 +62,30 @@ export class ViewCube {
   private mats: THREE.MeshBasicMaterial[]
   private edges: THREE.LineSegments
   private hovered = -1
-  private quat = new THREE.Quaternion()
+  private quat = new THREE.Quaternion(NaN, 0, 0, 0)
   private raycaster = new THREE.Raycaster()
+  private tabs: Record<Side, HTMLButtonElement>
 
   constructor(parent: HTMLElement) {
+    this.el = document.createElement('div')
+    this.el.className = 'pointer-events-none absolute top-11 right-0 transition-opacity duration-300 select-none'
+    this.el.style.width = this.el.style.height = `${SIZE + 2 * MARGIN}px`
+    parent.appendChild(this.el)
+
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     this.renderer.setSize(SIZE, SIZE)
-    this.el = this.renderer.domElement
-    this.el.className = 'absolute top-14 right-3 cursor-pointer transition-opacity duration-300'
-    parent.appendChild(this.el)
+    this.canvas = this.renderer.domElement
+    this.canvas.className = 'pointer-events-auto absolute cursor-pointer'
+    this.canvas.style.left = this.canvas.style.top = `${MARGIN}px`
+    this.el.appendChild(this.canvas)
+
+    this.tabs = {
+      up: this.makeTab('up'),
+      down: this.makeTab('down'),
+      left: this.makeTab('left'),
+      right: this.makeTab('right'),
+    }
 
     this.mats = FACES.map(() => new THREE.MeshBasicMaterial())
     const geo = new THREE.BoxGeometry(1.2, 1.2, 1.2)
@@ -53,9 +96,34 @@ export class ViewCube {
     this.scene.add(this.mesh, this.edges)
     this.setTheme(false)
 
-    this.el.addEventListener('pointermove', this.onMove)
-    this.el.addEventListener('pointerleave', this.onLeave)
-    this.el.addEventListener('click', this.onClick)
+    this.canvas.addEventListener('pointermove', this.onMove)
+    this.canvas.addEventListener('pointerleave', this.onLeave)
+    this.canvas.addEventListener('click', this.onClick)
+  }
+
+  /** A small tab beside the cube; its face is assigned on every sync. */
+  private makeTab(side: Side): HTMLButtonElement {
+    const b = document.createElement('button')
+    b.type = 'button'
+    const horizontal = side === 'up' || side === 'down'
+    const long = 56
+    const short = 15
+    b.className =
+      'vp-cube-tab pointer-events-auto absolute hidden items-center justify-center rounded-[4px] border text-[8px] font-bold tracking-wide'
+    Object.assign(b.style, {
+      width: `${horizontal ? long : short}px`,
+      height: `${horizontal ? short : long}px`,
+      left: horizontal ? `${MARGIN + (SIZE - long) / 2}px` : side === 'left' ? `${MARGIN - short - 1}px` : `${MARGIN + SIZE + 1}px`,
+      top: !horizontal ? `${MARGIN + (SIZE - long) / 2}px` : side === 'up' ? `${MARGIN - short - 1}px` : `${MARGIN + SIZE + 1}px`,
+      writingMode: horizontal ? '' : 'vertical-rl',
+      transform: side === 'left' ? 'rotate(180deg)' : '',
+    })
+    b.addEventListener('click', () => {
+      const f = b.dataset.face as Face | undefined
+      if (f) this.onPick?.(f)
+    })
+    this.el.appendChild(b)
+    return b
   }
 
   setTheme(dark: boolean) {
@@ -70,17 +138,46 @@ export class ViewCube {
 
   setVisible(opacity: number) {
     this.el.style.opacity = String(opacity)
-    this.el.style.pointerEvents = opacity > 0.5 ? '' : 'none'
+    this.el.style.visibility = opacity > 0.05 ? '' : 'hidden'
   }
 
   /** Follow the main camera: same orientation, looking at the cube from outside. */
   sync(q: THREE.Quaternion) {
     if (this.quat.equals(q)) return
     this.quat.copy(q)
+    this.updateTabs()
     this.draw()
   }
 
+  /** Show neighbour tabs only while looking straight at a face. */
+  private updateTabs() {
+    const toCamera = new THREE.Vector3(0, 0, 1).applyQuaternion(this.quat)
+    const [, align] = nearestFace(toCamera)
+    const aligned = align > 0.9995
+    const dirs: Record<Side, THREE.Vector3> = {
+      up: new THREE.Vector3(0, 1, 0),
+      down: new THREE.Vector3(0, -1, 0),
+      right: new THREE.Vector3(1, 0, 0),
+      left: new THREE.Vector3(-1, 0, 0),
+    }
+    for (const side of Object.keys(dirs) as Side[]) {
+      const tab = this.tabs[side]
+      if (!aligned) {
+        tab.style.display = 'none'
+        continue
+      }
+      // The face lying in this screen direction is the one whose normal points that way.
+      const [face] = nearestFace(dirs[side].applyQuaternion(this.quat))
+      tab.dataset.face = face
+      tab.textContent = face.toUpperCase()
+      tab.title = `Look from ${face}`
+      tab.style.color = FACE_COLOR[face]
+      tab.style.display = 'flex'
+    }
+  }
+
   private draw() {
+    if (Number.isNaN(this.quat.x)) return
     this.camera.quaternion.copy(this.quat)
     this.camera.position.set(0, 0, 3).applyQuaternion(this.quat)
     this.camera.updateMatrixWorld()
@@ -89,7 +186,7 @@ export class ViewCube {
   }
 
   private faceAt(e: PointerEvent | MouseEvent): number {
-    const r = this.el.getBoundingClientRect()
+    const r = this.canvas.getBoundingClientRect()
     const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
     this.raycaster.setFromCamera(ndc, this.camera)
     const hit = this.raycaster.intersectObject(this.mesh)[0]
@@ -115,9 +212,9 @@ export class ViewCube {
   }
 
   dispose() {
-    this.el.removeEventListener('pointermove', this.onMove)
-    this.el.removeEventListener('pointerleave', this.onLeave)
-    this.el.removeEventListener('click', this.onClick)
+    this.canvas.removeEventListener('pointermove', this.onMove)
+    this.canvas.removeEventListener('pointerleave', this.onLeave)
+    this.canvas.removeEventListener('click', this.onClick)
     this.mats.forEach((m) => {
       m.map?.dispose()
       m.dispose()
