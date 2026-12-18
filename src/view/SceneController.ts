@@ -457,8 +457,15 @@ export class SceneController {
       const m = this.pendingMode
       this.pendingMode = null
       this.setMode(m)
+      return
     }
     this.pendingMode = null
+    // Persp/Ortho clicked mid-animation: the animation ended on the old FOV — carry on to the new one.
+    if (this.mode === '3d' && Math.abs(this.persp.fov - this.fov3) > 1e-3) {
+      this.snapped = null
+      const a = this.perspState()
+      this.startAnim({ a, b: { ...a, target: a.target.clone(), fov: this.fov3 } }, 450)
+    }
   }
 
   /** Hand the perspective camera back to OrbitControls (which needs Z as its up vector). */
@@ -540,7 +547,7 @@ export class SceneController {
   private frameCtx(): FrameCtx {
     const camera = this.camera
     camera.updateMatrixWorld()
-    return { camera, w: this.w, h: this.h, labels: this.labels, flat: this.flat, raycaster: this.raycaster }
+    return { camera, w: this.w, h: this.h, labels: this.labels, flat: this.flat, raycaster: this.raycaster, dark: this.dark }
   }
 
   private render() {

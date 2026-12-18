@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTheme } from 'next-themes'
 import { planeBasis } from '@/math'
 import type { LabelPlace, Value } from '@/lang/values'
+import { readable } from '@/lib/contrast'
 import { cn } from '@/lib/utils'
 
 export interface PreviewItem {
@@ -350,7 +351,7 @@ function draw(canvas: HTMLCanvasElement, prims: Prim[], dim: 2 | 3, cam: { az: n
           g.textBaseline = 'top'
           g.lineWidth = 3
           g.strokeStyle = bg
-          g.fillStyle = p.color
+          g.fillStyle = readable(p.color, document.documentElement.classList.contains('dark'))
           rows.forEach((row, k) => {
             g.strokeText(row, tx, top + k * 15)
             g.fillText(row, tx, top + k * 15)

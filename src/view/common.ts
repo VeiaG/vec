@@ -17,7 +17,12 @@ export interface FrameCtx {
   /** 0 = full 3D perspective, 1 = flat 2D (top-down orthographic). */
   flat: number
   raycaster: THREE.Raycaster
+  /** Dark theme? (Text colors get nudged for contrast against the background.) */
+  dark: boolean
 }
+
+export { readable } from '@/lib/contrast'
+
 
 /** World units covered by one screen pixel at position p (depends on depth in perspective). */
 export function worldPerPixel(ctx: FrameCtx, p: THREE.Vector3): number {

@@ -16,6 +16,7 @@ import {
   toScreen,
   v3,
   worldPerPixel,
+  readable,
   type FrameCtx,
 } from './common'
 
@@ -90,7 +91,7 @@ function label(ctx: FrameCtx, text: string | undefined, p: THREE.Vector3, color:
   if (!text) return
   const s = toScreen(ctx, p)
   if (!s) return
-  ctx.labels.add(text, s.x + dx, s.y + dy, { color, className: 'vp-label vp-name' })
+  ctx.labels.add(text, s.x + dx, s.y + dy, { color: readable(color, ctx.dark), className: 'vp-label vp-name' })
 }
 
 function arrowItem(item: SceneItem, from: THREE.Vector3, vec: THREE.Vector3): Drawn {
@@ -161,7 +162,7 @@ function textItem(item: SceneItem, p: THREE.Vector3, text: string, place: LabelP
       if (!s) return
       const a = anchor(s)
       ctx.labels.add(text, a.x, a.y, {
-        color: item.color,
+        color: readable(item.color, ctx.dark),
         align: a.align,
         multiline: lines.length > 1,
         className: strong ? 'vp-label vp-text vp-text-hl' : 'vp-label vp-text',
