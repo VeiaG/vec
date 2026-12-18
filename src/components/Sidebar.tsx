@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { identityCells, serializeMatrix } from '@/lang/matrixText'
 import { uniqueName, useStore } from '@/state/store'
-import { focusMatrix } from './MatrixEditor'
+import { openMatrixEditor } from './MatrixEditor'
 import { GraphMenu } from './GraphMenu'
 import { LineRow } from './LineRow'
 
@@ -142,7 +142,8 @@ function AddMatrixMenu() {
       s.setText(last.id, text)
       id = last.id
     } else id = s.insertAfter(null, text)
-    focusMatrix(id)
+    // Let the new row mount before asking it to open its editor.
+    requestAnimationFrame(() => openMatrixEditor(id))
   }
   return (
     <DropdownMenu>

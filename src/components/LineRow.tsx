@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Axis3d, Check, GripVertical, Plus, X } from 'lucide-react'
+import { Axis3d, Check, GripVertical, Grid3x3, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -12,7 +12,7 @@ import { useStore, type Line } from '@/state/store'
 import { cn } from '@/lib/utils'
 import { ColorPicker } from './ColorPicker'
 import { LineMenuItems } from './LineMenu'
-import { focusMatrix, MatrixEditor } from './MatrixEditor'
+import { MatrixEditor, onOpenMatrixEditor } from './MatrixEditor'
 import { SliderRow } from './SliderRow'
 import { ValueView } from './ValueView'
 
@@ -36,10 +36,13 @@ export function LineRow({ line, index, result, isLast }: Props) {
   const focusCaret = useStore((s) => s.focusCaret)
   const { setText, insertAfter, remove, patch, focus } = useStore.getState()
 
-  // A matrix literal gets a table editor; it stays up while being edited even if the text is mid-typo.
+  // A matrix literal can be edited as a table in a popover beside the sidebar. While it is open
+  // it stays up even if the text is mid-typo.
   const isLiteral = useMemo(() => matrixCells(line.text) !== null, [line.text])
-  const [gridActive, setGridActive] = useState(false)
-  const showGrid = isLiteral || gridActive
+  const [tableOpen, setTableOpen] = useState(false)
+  const isTable = isLiteral || tableOpen
+  const rowRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => onOpenMatrixEditor(line.id, () => setTableOpen(true)), [line.id])
 
   // Grab focus when the store asks for it (after Enter / Backspace / arrows).
   useEffect(() => {
@@ -62,21 +65,12 @@ export function LineRow({ line, index, result, isLast }: Props) {
     } else if (e.key === 'ArrowUp' && index > 0) {
       e.preventDefault()
       focus(lines[index - 1].id)
-    } else if (e.key === 'ArrowDown' && showGrid) {
-      e.preventDefault()
-      focusMatrix(line.id)
     } else if (e.key === 'ArrowDown' && index < lines.length - 1) {
       e.preventDefault()
       focus(lines[index + 1].id)
     }
   }
 
-  /** Arrow keys leaving the table: up to this line's text, down to the next line. */
-  const exitGrid = (dir: 'up' | 'down') => {
-    const lines = useStore.getState().lines
-    if (dir === 'up') focus(line.id, 'end')
-    else if (index < lines.length - 1) focus(lines[index + 1].id)
-  }
 
   const value = result?.value
   const drawable = !!value && spaceDim(value) > 0
@@ -86,7 +80,15 @@ export function LineRow({ line, index, result, isLast }: Props) {
   return (
     <ContextMenu>
       <ContextMenuTrigger
-        render={<div ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} />}
+        render={
+          <div
+            ref={(el) => {
+              setNodeRef(el)
+              rowRef.current = el
+            }}
+            style={{ transform: CSS.Translate.toString(transform), transition }}
+          />
+        }
         className={cn(
           'group relative flex border-b border-border bg-background select-text data-popup-open:bg-muted/40',
           isDragging && 'z-10 opacity-80 shadow-lg',
@@ -154,20 +156,55 @@ export function LineRow({ line, index, result, isLast }: Props) {
             <div className="mt-0.5 font-mono text-xs text-muted-foreground">
               {`function · call it like ${result.name}(${result.fn.params.join(', ')})`}
             </div>
-          ) : value && !result?.isSlider && !showGrid ? (
-            <div className="mt-0.5">
+          ) : value && !result?.isSlider && !isTable ? (
+            <div className="mt-0.5 overflow-x-auto">
               <ValueView value={value} />
             </div>
           ) : null}
-          {showGrid ? (
-            <MatrixEditor
-              lineId={line.id}
-              text={line.text}
-              values={value?.kind === 'matrix' ? value.m : undefined}
-              onChange={(t) => setText(line.id, t)}
-              onActiveChange={setGridActive}
-              onExit={exitGrid}
-            />
+          {isTable ? (
+            <Popover open={tableOpen} onOpenChange={setTableOpen}>
+              <PopoverTrigger
+                render={
+                  <button
+                    type="button"
+                    title="Edit as a table"
+                    className="group/preview mt-0.5 flex max-w-full items-center gap-2 overflow-x-auto rounded-md py-0.5 pr-1 text-left hover:bg-muted/60 data-popup-open:bg-muted/60"
+                  />
+                }
+              >
+                {value?.kind === 'matrix' ? <ValueView value={value} /> : null}
+                <span
+                  className={cn(
+                    'flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground',
+                    // Without a value to preview (e.g. an error), the button is all there is: keep it visible.
+                    value?.kind === 'matrix' && 'opacity-0 group-hover/preview:opacity-100 group-data-popup-open/preview:opacity-100',
+                  )}
+                >
+                  <Grid3x3 className="size-3" /> {value?.kind === 'matrix' ? 'Edit' : 'Edit as table'}
+                </span>
+              </PopoverTrigger>
+              <PopoverContent
+                anchor={rowRef}
+                side="right"
+                align="start"
+                sideOffset={12}
+                className="w-auto max-w-[min(80vw,64rem)] gap-2 overflow-x-auto p-3"
+              >
+                <div className="flex items-baseline gap-2 text-xs">
+                  <span className="font-mono font-medium">{result?.name ?? 'matrix'}</span>
+                  {result?.error ? <span className="text-destructive">{result.error}</span> : null}
+                </div>
+                <MatrixEditor
+                  lineId={line.id}
+                  text={line.text}
+                  values={value?.kind === 'matrix' ? value.m : undefined}
+                  onChange={(t) => setText(line.id, t)}
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  Tab / Enter / arrows move between cells · cells can hold expressions · Esc closes
+                </p>
+              </PopoverContent>
+            </Popover>
           ) : null}
           {result?.isSlider && value?.kind === 'scalar' && result.name ? (
             <SliderRow line={line} name={result.name} value={value.v} />

@@ -4,6 +4,13 @@ import { fmt } from '@/lang/format'
 import { isPlainNumber, matrixCells, serializeMatrix, type MatrixText } from '@/lang/matrixText'
 import { cn } from '@/lib/utils'
 
+/** Subscribe a row to "open the editor for this line" requests. */
+export function onOpenMatrixEditor(lineId: string, open: () => void): () => void {
+  const h = (e: Event) => (e as CustomEvent<string>).detail === lineId && open()
+  window.addEventListener('vp-open-matrix', h)
+  return () => window.removeEventListener('vp-open-matrix', h)
+}
+
 /**
  * Table editor for a line whose value is a matrix literal. The line text stays
  * the source of truth: every cell edit rewrites it, and edits to the text show
@@ -15,21 +22,27 @@ export function MatrixEditor({
   text,
   values,
   onChange,
-  onActiveChange,
-  onExit,
 }: {
   lineId: string
   text: string
   /** Computed entries, when the line evaluates — shown under cells that hold expressions. */
   values?: number[][]
   onChange: (text: string) => void
-  onActiveChange: (active: boolean) => void
-  /** Arrow up from the first row / down from the last row. */
-  onExit?: (dir: 'up' | 'down') => void
 }) {
   const [model, setModel] = useState<MatrixText | null>(() => matrixCells(text))
   const written = useRef(text)
   const box = useRef<HTMLDivElement>(null)
+
+  // Closing the editor with empty cells: write them as 0 so the line evaluates again.
+  const latest = useRef({ model, onChange })
+  latest.current = { model, onChange }
+  useEffect(
+    () => () => {
+      const { model: m, onChange: write } = latest.current
+      if (m?.cells.some((r) => r.some((c) => c.trim() === ''))) write(serializeMatrix(m, true))
+    },
+    [],
+  )
 
   // Text edited elsewhere (the line input, undo, another menu): re-read it.
   useEffect(() => {
@@ -42,6 +55,15 @@ export function MatrixEditor({
   if (!model) return null
   const rows = model.cells.length
   const cols = model.cells[0].length
+  // Each column is as wide as its widest entry (monospace, so width in ch = characters),
+  // counting the value hints under expression cells (10px text in 12px ch ≈ ×0.85).
+  const hint = (i: number, j: number) => {
+    const v = values?.[i]?.[j]
+    return v !== undefined && !isPlainNumber(model.cells[i][j]) ? `= ${fmt(v)}` : ''
+  }
+  const widthCh = model.cells[0].map((_, j) =>
+    Math.min(24, Math.max(3, ...model.cells.map((r, i) => Math.max(r[j].trim().length, Math.ceil(hint(i, j).length * 0.85))))),
+  )
 
   const commit = (cells: string[][], fillEmpty = false) => {
     const next = { ...model, cells }
@@ -74,18 +96,8 @@ export function MatrixEditor({
     }
     switch (e.key) {
       case 'ArrowUp':
-        if (i === 0 && onExit) {
-          e.preventDefault()
-          onExit('up')
-          return
-        }
         return go(i - 1, j)
       case 'ArrowDown':
-        if (i === rows - 1 && onExit) {
-          e.preventDefault()
-          onExit('down')
-          return
-        }
         return go(i + 1, j)
       case 'ArrowLeft':
         if (atStart) go(i, j - 1)
@@ -94,26 +106,17 @@ export function MatrixEditor({
         if (atEnd) go(i, j + 1)
         return
       case 'Enter':
-        // Down the column, then on to the top of the next one; past the last cell, leave the table.
+        // Down the column, then on to the top of the next one; past the last cell, stay put.
         e.preventDefault()
-        if (!focusCell(i + 1, j) && !focusCell(0, j + 1)) el.blur()
+        if (!focusCell(i + 1, j)) focusCell(0, j + 1)
         return
-      case 'Escape':
-        el.blur()
     }
   }
 
   return (
     <div
       ref={box}
-      className="group/matrix mt-1 flex items-start gap-1.5"
-      onFocus={() => onActiveChange(true)}
-      onBlur={(e) => {
-        if (box.current?.contains(e.relatedTarget as Node)) return
-        // Leaving the table: empty cells become 0 so the line evaluates again.
-        if (model.cells.some((r) => r.some((c) => c.trim() === ''))) commit(model.cells, true)
-        onActiveChange(false)
-      }}
+      className="flex items-start gap-2"
     >
       <div className="flex flex-col items-start gap-1">
         <div
@@ -122,7 +125,7 @@ export function MatrixEditor({
         >
           {model.cells.map((r, i) =>
             r.map((c, j) => {
-              const v = values?.[i]?.[j]
+              const h = hint(i, j)
               return (
                 <div key={`${i}:${j}`} className="flex flex-col items-end">
                   <input
@@ -135,36 +138,32 @@ export function MatrixEditor({
                     onChange={(e) => setCell(i, j, e.target.value)}
                     onKeyDown={(e) => onKey(e, i, j)}
                     onFocus={(e) => e.target.select()}
+                    style={{ width: `calc(${widthCh[j]}ch + 0.75rem)` }}
                     className={cn(
-                      'field-sizing-content h-6 min-w-[3ch] max-w-[16ch] rounded-[5px] bg-muted/40 px-1.5 text-right font-mono text-xs tabular-nums outline-none',
+                      'h-6 rounded-[5px] bg-muted/40 px-1.5 text-right font-mono text-xs tabular-nums outline-none',
                       'hover:bg-muted focus:bg-background focus:ring-1 focus:ring-ring',
                       c.trim() === '' && 'ring-1 ring-destructive/60',
                     )}
                   />
-                  {v !== undefined && !isPlainNumber(c) ? (
-                    <span className="pr-1.5 font-mono text-[10px] text-muted-foreground tabular-nums">= {fmt(v)}</span>
-                  ) : null}
+                  {h ? <span className="pr-1.5 font-mono text-[10px] text-muted-foreground tabular-nums">{h}</span> : null}
                 </div>
               )
             }),
           )}
         </div>
         {/* Row controls under the table. */}
-        <div className="flex items-center gap-0.5 pl-1 opacity-0 transition-opacity group-focus-within/matrix:opacity-100 group-hover/matrix:opacity-100">
+        <div className="flex items-center gap-0.5 pl-1">
           <SizeButton label="Add row" onClick={addRow} icon={<Plus />} />
           <SizeButton label="Remove last row" onClick={dropRow} icon={<Minus />} disabled={rows <= 1} />
           <span className="ml-1 text-[10px] text-muted-foreground">row</span>
         </div>
       </div>
       {/* Column controls to the right. */}
-      <div className="flex flex-col items-center gap-0.5 pt-1.5 opacity-0 transition-opacity group-focus-within/matrix:opacity-100 group-hover/matrix:opacity-100">
+      <div className="flex flex-col items-center gap-0.5 pt-1.5">
         <SizeButton label="Add column" onClick={addCol} icon={<Plus />} />
         <SizeButton label="Remove last column" onClick={dropCol} icon={<Minus />} disabled={cols <= 1} />
         <span className="text-[10px] text-muted-foreground">col</span>
       </div>
-      <span className="pt-2 text-[11px] text-muted-foreground/70">
-        {rows}×{cols}
-      </span>
     </div>
   )
 }
@@ -179,15 +178,18 @@ function SizeButton({ label, onClick, icon, disabled }: { label: string; onClick
       // Keep focus in the cell being edited.
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className="grid size-4 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30 [&_svg]:size-3"
+      className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30 [&_svg]:size-3.5"
     >
       {icon}
     </button>
   )
 }
 
-/** Focus the first cell of a line's table once it has rendered. */
-export function focusMatrix(lineId: string) {
+const OPEN_EVENT = 'vp-open-matrix'
+
+/** Open a line's table editor (the row listens) and focus its first cell once it has rendered. */
+export function openMatrixEditor(lineId: string) {
+  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: lineId }))
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
       const el = document.querySelector<HTMLInputElement>(`[data-matrix="${lineId}"][data-cell="0:0"]`)
