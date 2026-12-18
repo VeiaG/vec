@@ -111,7 +111,8 @@ export function LineRow({ line, index, result, isLast }: Props) {
           ) : null}
         </div>
 
-        <div className="min-w-0 flex-1 py-1.5 pr-2">
+        {/* Right padding keeps the text clear of the row actions (one or two buttons). */}
+        <div className={cn('min-w-0 flex-1 py-1.5', isMatrixWithBasis ? 'pr-14' : 'pr-8')}>
           <input
             ref={inputRef}
             value={line.text}
@@ -170,7 +171,8 @@ export function LineRow({ line, index, result, isLast }: Props) {
         </div>
 
         {/* Row actions */}
-        <div className="absolute top-1.5 right-1 flex items-start gap-0.5 rounded-md bg-background/90 [&>*:not([data-keep])]:opacity-0 group-focus-within:[&>*]:opacity-100 group-hover:[&>*]:opacity-100">
+        {/* Hidden buttons don't take clicks: only what you can see can delete. */}
+        <div className="absolute top-1.5 right-1 flex items-start gap-0.5 [&>*:not([data-keep])]:pointer-events-none [&>*:not([data-keep])]:opacity-0 group-focus-within:[&>*]:pointer-events-auto group-focus-within:[&>*]:opacity-100 group-hover:[&>*]:pointer-events-auto group-hover:[&>*]:opacity-100">
           {isMatrixWithBasis ? (
             <Button
               data-keep={line.showBasis ? '' : undefined}
