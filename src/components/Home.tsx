@@ -246,6 +246,7 @@ const exampleDoc = (ex: Example): Doc => ({
   angle: 'deg',
   view: 'auto',
   projection: 'persp',
+  coords: 'z-up',
 })
 
 function Examples({ className }: { className?: string }) {

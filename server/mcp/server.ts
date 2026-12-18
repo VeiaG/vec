@@ -24,10 +24,7 @@ const color = z
   .describe('#rrggbb')
 
 /** A line: its text, or the text with options. */
-const lineSpec = z.union([
-  z.string(),
-  z.object({ text: z.string(), color: color.optional(), hidden: z.boolean().optional() }),
-])
+const lineSpec = z.union([z.string(), z.object({ text: z.string(), color: color.optional(), hidden: z.boolean().optional() })])
 type LineSpec = z.infer<typeof lineSpec>
 /** A line, or a whole group of lines. */
 const item = z.union([

@@ -57,12 +57,20 @@ describe('groups', () => {
 
   it('survives a save/load round trip', () => {
     const lines = [L('a'), G('g', { collapsed: true, visible: false }), L('x', { group: 'g' })]
-    const back = deserialize(serialize({ lines, angle: 'deg', view: 'auto', projection: 'persp' }))!.lines
+    const back = deserialize(serialize({ lines, angle: 'deg', view: 'auto', projection: 'persp', coords: 'z-up' }))!.lines
     expect(back.map((l) => [l.text, l.kind ?? '', !!l.collapsed, l.visible])).toEqual([
       ['a', '', false, true],
       ['g', 'group', true, false],
       ['x', '', false, true],
     ])
     expect(back[2].group).toBe(back[1].id)
+  })
+
+  it('keeps the coordinate system', () => {
+    for (const coords of ['z-up', 'y-up', 'y-up-left'] as const) {
+      const d = deserialize(serialize({ lines: [], angle: 'deg', view: 'auto', projection: 'persp', coords }))!
+      expect(d.coords).toBe(coords)
+    }
+    expect(serialize({ lines: [], angle: 'deg', view: 'auto', projection: 'persp', coords: 'z-up' }).cs).toBeUndefined()
   })
 })

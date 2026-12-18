@@ -73,7 +73,7 @@ and never sent anywhere.
 | Claude Code | `claude mcp add --transport http vec https://vec.veiag.dev/mcp`, then `/mcp`         |
 
 The first time, Vec asks you to sign in and allow the app. Tools: `list_graphs`, `get_graph`,
-`create_graph`, `add_lines`, `update_line`, `delete_lines`, `replace_lines`, `update_graph_settings`,
+`create_graph`, `add_lines`, `update_lines`, `delete_lines`, `replace_lines`, `update_graph_settings`,
 `evaluate` and `get_language_reference`. An assistant only sees cloud graphs, and can't delete graphs.
 
 ## Self-hosting

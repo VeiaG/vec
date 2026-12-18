@@ -10,7 +10,13 @@ export const AXIS_COLORS = { x: '#e5484d', y: '#30a46c', z: '#3e63dd' }
 
 /** Everything an object needs to lay itself out for the current frame. */
 export interface FrameCtx {
+  /**
+   * The camera as seen from data coordinates (the coordinate system is applied to it), so
+   * screen math on data points just works. Render with the real camera, not this one.
+   */
   camera: THREE.PerspectiveCamera | THREE.OrthographicCamera
+  /** Data coordinates → the scene's (Z-up) coordinates; set on the objects' root. */
+  world: THREE.Matrix4
   w: number
   h: number
   labels: LabelLayer
@@ -22,7 +28,6 @@ export interface FrameCtx {
 }
 
 export { readable } from '@/lib/contrast'
-
 
 /** World units covered by one screen pixel at position p (depends on depth in perspective). */
 export function worldPerPixel(ctx: FrameCtx, p: THREE.Vector3): number {
@@ -75,6 +80,8 @@ export function lineMaterial(color: THREE.ColorRepresentation, width: number, op
     worldUnits: false,
     transparent: opacity < 1,
     opacity,
+    // Screen-space quads: a mirrored (left-handed) world matrix flips their winding.
+    side: THREE.DoubleSide,
   })
   lineMats.add(m)
   return m

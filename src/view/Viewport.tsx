@@ -20,7 +20,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { LineMenuItems } from '@/components/LineMenu'
 import type { DocResult } from '@/lang/evaluate'
 import { formatValue } from '@/lang/format'
-import { uniqueName, useStore, type Projection, type ViewMode } from '@/state/store'
+import { uniqueName, useStore, type Coords, type Projection, type ViewMode } from '@/state/store'
 import type { SceneItem } from './objects'
 import { SceneController, type Mode } from './SceneController'
 import type { Face } from './viewCube'
@@ -38,13 +38,20 @@ interface MenuTarget {
   world: number[] | null
 }
 
-const FACES: [Face, string][] = [
-  ['top', 'Top (XY)'],
-  ['front', 'Front (XZ)'],
+/** Views for "Look from", with the plane each one shows. */
+const faces = (c: Coords): [Face, string][] => [
+  ['top', c === 'z-up' ? 'Top (XY)' : 'Top (XZ)'],
+  ['front', c === 'z-up' ? 'Front (XZ)' : 'Front (XY)'],
   ['right', 'Right (YZ)'],
   ['bottom', 'Bottom'],
   ['back', 'Back'],
   ['left', 'Left'],
+]
+
+const COORDS: [Coords, string, string][] = [
+  ['z-up', 'Z up', 'Math, Blender, GeoGebra'],
+  ['y-up', 'Y up', 'OpenGL, three.js'],
+  ['y-up-left', 'Y up, left-handed', 'Unity, DirectX, many graphics books: +Z goes into the screen'],
 ]
 
 export function Viewport({ items, result, autoMode }: Props) {
@@ -55,6 +62,7 @@ export function Viewport({ items, result, autoMode }: Props) {
   const [menu, setMenu] = useState<MenuTarget>({ id: null, world: null })
   const view = useStore((s) => s.view)
   const projection = useStore((s) => s.projection)
+  const coords = useStore((s) => s.coords)
   const { resolvedTheme } = useTheme()
   const mode: Mode = view === 'auto' ? autoMode : view
 
@@ -63,6 +71,7 @@ export function Viewport({ items, result, autoMode }: Props) {
     ctl.onHover = (id, x, y) => setHover(id ? { id, x, y } : null)
     ctl.onProjectionChange = (p) => useStore.getState().setProjection(p)
     ctl.setProjection(useStore.getState().projection, false)
+    ctl.setCoords(useStore.getState().coords)
     ctlRef.current = ctl
     return () => {
       ctl.dispose()
@@ -73,6 +82,7 @@ export function Viewport({ items, result, autoMode }: Props) {
   useEffect(() => ctlRef.current?.setItems(items), [items])
   useEffect(() => ctlRef.current?.setMode(mode), [mode])
   useEffect(() => ctlRef.current?.setProjection(projection), [projection])
+  useEffect(() => ctlRef.current?.setCoords(coords), [coords])
   useEffect(() => ctlRef.current?.setTheme(resolvedTheme === 'dark'), [resolvedTheme])
 
   const hovered = hover ? items.find((i) => i.id === hover.id) : undefined
@@ -116,13 +126,7 @@ export function Viewport({ items, result, autoMode }: Props) {
         <div ref={hostRef} className="absolute inset-0" />
 
         <div className="absolute top-3 right-3 flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="icon-sm"
-            className="bg-background/80 backdrop-blur"
-            title="Reset view"
-            onClick={() => ctlRef.current?.resetView()}
-          >
+          <Button variant="outline" size="icon-sm" className="bg-background/80 backdrop-blur" title="Reset view" onClick={() => ctlRef.current?.resetView()}>
             <Crosshair />
           </Button>
           {mode === '3d' ? (
@@ -161,6 +165,19 @@ export function Viewport({ items, result, autoMode }: Props) {
             </ToggleGroupItem>
           </ToggleGroup>
         </div>
+
+        {mode === '3d' && coords !== 'z-up' ? (
+          <div
+            className="absolute right-3 bottom-3 rounded border bg-background/80 px-1.5 py-0.5 text-[11px] text-muted-foreground backdrop-blur"
+            title={
+              coords === 'y-up-left'
+                ? 'Left-handed coordinates: +Z points into the screen. The math is unchanged, so cross(a, b) looks mirrored compared with a right-handed picture. Change it from the right-click menu.'
+                : 'Y points up. Change it from the right-click menu.'
+            }
+          >
+            {coords === 'y-up-left' ? 'Y up · left-handed' : 'Y up'}
+          </div>
+        ) : null}
 
         <div className="pointer-events-none absolute bottom-3 left-3 text-[11px] text-muted-foreground/70">
           {mode === '3d'
@@ -203,7 +220,7 @@ export function Viewport({ items, result, autoMode }: Props) {
                 <ContextMenuSub>
                   <ContextMenuSubTrigger>Look from</ContextMenuSubTrigger>
                   <ContextMenuSubContent>
-                    {FACES.map(([f, label]) => (
+                    {faces(coords).map(([f, label]) => (
                       <ContextMenuItem key={f} onClick={() => ctlRef.current?.snapTo(f)}>
                         {label}
                       </ContextMenuItem>
@@ -212,14 +229,24 @@ export function Viewport({ items, result, autoMode }: Props) {
                 </ContextMenuSub>
                 <ContextMenuGroup>
                   <ContextMenuLabel>Projection</ContextMenuLabel>
-                  <ContextMenuRadioGroup
-                    value={projection}
-                    onValueChange={(v) => useStore.getState().setProjection(v as Projection)}
-                  >
+                  <ContextMenuRadioGroup value={projection} onValueChange={(v) => useStore.getState().setProjection(v as Projection)}>
                     <ContextMenuRadioItem value="persp">Perspective</ContextMenuRadioItem>
                     <ContextMenuRadioItem value="ortho">Orthographic</ContextMenuRadioItem>
                   </ContextMenuRadioGroup>
                 </ContextMenuGroup>
+                <ContextMenuSub>
+                  <ContextMenuSubTrigger>Coordinates</ContextMenuSubTrigger>
+                  <ContextMenuSubContent className="w-60">
+                    <ContextMenuRadioGroup value={coords} onValueChange={(v) => useStore.getState().setCoords(v as Coords)}>
+                      {COORDS.map(([c, label, hint]) => (
+                        <ContextMenuRadioItem key={c} value={c} className="flex-col items-start gap-0">
+                          {label}
+                          <span className="text-xs text-muted-foreground">{hint}</span>
+                        </ContextMenuRadioItem>
+                      ))}
+                    </ContextMenuRadioGroup>
+                  </ContextMenuSubContent>
+                </ContextMenuSub>
                 <ContextMenuSeparator />
               </>
             ) : null}

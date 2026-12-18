@@ -384,6 +384,27 @@ export function Viewport() {
         lengths comparable, which is handy for checking right angles.
       </P>
 
+      <H3 id="coordinates">Which way is up</H3>
+      <P>
+        By default Z points up, as in math books, Blender and GeoGebra. Graphics usually puts Y up, so the right-click menu has{' '}
+        <em>Coordinates</em> with three choices, saved with the graph:
+      </P>
+      <List>
+        <li>
+          <strong>Z up</strong>: math, Blender, GeoGebra.
+        </li>
+        <li>
+          <strong>Y up</strong>: OpenGL and three.js. +Z points toward you.
+        </li>
+        <li>
+          <strong>Y up, left-handed</strong>: Unity, DirectX and many graphics books. +Z points into the screen.
+        </li>
+      </List>
+      <P>
+        Only the picture changes, never the numbers. In a left-handed picture <code>cross(a, b)</code> points the other way from what the
+        right-hand rule suggests; that is expected, and a small badge in the corner reminds you. 2D always shows the XY plane.
+      </P>
+
       <H3 id="view-cube">View cube</H3>
       <P>
         The cube in the corner turns with the camera. Click one of its faces to look straight at that face in an orthographic view —

@@ -30,18 +30,22 @@ export interface Line {
 export type ViewMode = 'auto' | '2d' | '3d'
 /** 3D projection. 'ortho' is reached from the view cube or the menu. */
 export type Projection = 'persp' | 'ortho'
+/** 3D coordinate system: Z up (math, Blender), Y up (OpenGL), Y up left-handed (Unity, DirectX, many books). */
+export type Coords = 'z-up' | 'y-up' | 'y-up-left'
 
 export interface Doc {
   lines: Line[]
   angle: AngleMode
   view: ViewMode
   projection: Projection
+  coords: Coords
 }
 
 // Colors chosen to read well on both light and dark backgrounds.
 export const PALETTE = ['#e5484d', '#3e63dd', '#30a46c', '#8e4ec6', '#f76b15', '#12a594', '#d6409f', '#a18072']
 
 /** Color picker presets: vivid row, softer row, deep row. */
+// prettier-ignore
 export const PRESETS = [
   '#e5484d', '#f76b15', '#ffc53d', '#30a46c', '#12a594', '#0090ff', '#3e63dd', '#8e4ec6',
   '#d6409f', '#e54666', '#ffa057', '#8db654', '#00a2c7', '#6e56cf', '#ab4aba', '#a18072',
@@ -93,6 +97,7 @@ interface Store extends Doc {
   setAngle: (a: AngleMode) => void
   setView: (v: ViewMode) => void
   setProjection: (p: Projection) => void
+  setCoords: (c: Coords) => void
   duplicate: (id: string) => void
   focus: (id: string | null, caret?: 'start' | 'end') => void
 }
@@ -102,6 +107,7 @@ export const useStore = create<Store>((set, get) => ({
   angle: 'deg',
   view: 'auto',
   projection: 'persp',
+  coords: 'z-up',
   docId: '',
   docName: '',
   listVersion: 0,
@@ -182,6 +188,7 @@ export const useStore = create<Store>((set, get) => ({
   setAngle: (angle) => set({ angle }),
   setView: (view) => set({ view }),
   setProjection: (projection) => set({ projection }),
+  setCoords: (coords) => set({ coords }),
   duplicate: (id) =>
     set((s) => {
       const i = s.lines.findIndex((l) => l.id === id)
@@ -199,8 +206,8 @@ export const useStore = create<Store>((set, get) => ({
 }))
 
 export const getDoc = (): Doc => {
-  const { lines, angle, view, projection } = useStore.getState()
-  return { lines, angle, view, projection }
+  const { lines, angle, view, projection, coords } = useStore.getState()
+  return { lines, angle, view, projection, coords }
 }
 
 /** Names defined by `name = …` and `name(params) = …` lines. */

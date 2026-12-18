@@ -31,7 +31,8 @@ async function rpc(method: string, params: object = {}, auth = token) {
   })
   return { status: res.status, body: (await res.json()) as { result?: any; error?: any } }
 }
-const call = async (name: string, args: object = {}) => (await rpc('tools/call', { name, arguments: args })).body.result as { content: { text: string }[]; isError?: boolean }
+const call = async (name: string, args: object = {}) =>
+  (await rpc('tools/call', { name, arguments: args })).body.result as { content: { text: string }[]; isError?: boolean }
 
 describe('MCP with OAuth', () => {
   it('asks for a token and says where to get one', async () => {
@@ -66,7 +67,10 @@ describe('MCP with OAuth', () => {
       body: JSON.stringify({ email: 'agent-user@vec.test', password: 'correct-horse-battery', name: 'Ada' }),
     })
     expect(signUp.status).toBe(200)
-    cookie = signUp.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
+    cookie = signUp.headers
+      .getSetCookie()
+      .map((c) => c.split(';')[0])
+      .join('; ')
 
     const verifier = randomBytes(32).toString('base64url')
     const challenge = createHash('sha256').update(verifier).digest('base64url')
@@ -123,7 +127,9 @@ describe('MCP with OAuth', () => {
     expect(init.body.result.instructions).toMatch(/get_language_reference/)
 
     const tools = (await rpc('tools/list')).body.result.tools.map((t: { name: string }) => t.name)
-    expect(tools).toEqual(expect.arrayContaining(['list_graphs', 'get_graph', 'create_graph', 'add_lines', 'update_lines', 'replace_lines', 'delete_lines', 'evaluate']))
+    expect(tools).toEqual(
+      expect.arrayContaining(['list_graphs', 'get_graph', 'create_graph', 'add_lines', 'update_lines', 'replace_lines', 'delete_lines', 'evaluate']),
+    )
 
     expect((await call('get_language_reference')).content[0].text).toMatch(/cross\(a, b\)/)
 
@@ -198,7 +204,11 @@ describe('MCP with OAuth', () => {
 
     // Moving a line into another group.
     const now = (await call('get_graph', { graph_id: id })).content[0].text as string
-    const n = now.split('\n').find((l) => /^\s*\d+\s+k3 =/.test(l))!.trim().split(/\s+/)[0]
+    const n = now
+      .split('\n')
+      .find((l) => /^\s*\d+\s+k3 =/.test(l))!
+      .trim()
+      .split(/\s+/)[0]
     const moved = (await call('update_lines', { graph_id: id, changes: [{ line: Number(n), group: 'Camera' }] })).content[0].text
     expect(moved).toMatch(/5 +k3 = 3[\s\S]*group “Camera”/)
     const setting = (await call('update_graph_settings', { graph_id: id, coordinates: 'z-up' })).content[0].text

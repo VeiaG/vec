@@ -7,18 +7,7 @@ import type { Line2 } from 'three/addons/lines/Line2.js'
 import type { LineMaterial } from 'three/addons/lines/LineMaterial.js'
 import { planeBasis, planeOrigin } from '@/math'
 import type { LabelPlace, Value } from '@/lang/values'
-import {
-  AXIS_COLORS,
-  fatLine,
-  lineMaterial,
-  screenSegDist,
-  setSegment,
-  toScreen,
-  v3,
-  worldPerPixel,
-  readable,
-  type FrameCtx,
-} from './common'
+import { AXIS_COLORS, fatLine, lineMaterial, screenSegDist, setSegment, toScreen, v3, worldPerPixel, readable, type FrameCtx } from './common'
 
 export interface SceneItem {
   id: string
@@ -259,7 +248,10 @@ function planeItem(item: SceneItem, n: number[], d: number, size: number): Drawn
 
   const normal = new Arrow(o, nn.clone().multiplyScalar(Math.min(2, size / 4)), item.color, 2)
   group.add(quad, wire, normal.group)
-  const corner = o.clone().addScaledVector(e1, size / 2).addScaledVector(e2, size / 2)
+  const corner = o
+    .clone()
+    .addScaledVector(e1, size / 2)
+    .addScaledVector(e2, size / 2)
 
   return {
     root: group,
@@ -271,6 +263,7 @@ function planeItem(item: SceneItem, n: number[], d: number, size: number): Drawn
       const dn = normal.hit(ctx, mx, my)
       if (dn < 8) return dn
       ctx.raycaster.setFromCamera(new THREE.Vector2((mx / ctx.w) * 2 - 1, -(my / ctx.h) * 2 + 1), ctx.camera)
+      ctx.raycaster.ray.applyMatrix4(ctx.world) // the quad's world matrix includes the coordinate system
       return ctx.raycaster.intersectObject(quad).length ? 7.5 : Infinity
     },
     highlight(on) {

@@ -50,7 +50,7 @@ async function storeNew(where: Where, name: string, data: SDoc, createdAt?: numb
 
 /** Create a graph (empty, or from given lines) and open it. */
 export async function createGraph(name: string, lines: string[] = [''], opts: Partial<Doc> = {}, where: Where = 'local') {
-  const doc: Doc = { lines: makeLines(lines), angle: 'deg', view: 'auto', projection: 'persp', ...opts }
+  const doc: Doc = { lines: makeLines(lines), angle: 'deg', view: 'auto', projection: 'persp', coords: 'z-up', ...opts }
   const id = await storeNew(where, name.trim() || (await freeName('Untitled')), serialize(doc))
   openGraph(id)
   return id

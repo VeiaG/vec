@@ -51,7 +51,7 @@ async function openInPlayground(texts: string[], names: (string | undefined)[], 
     const n = names[i]
     return n && basis.includes(n) ? { ...l, showBasis: true } : l
   })
-  const hash = await encodeDoc({ lines, angle, view: 'auto', projection: 'persp' })
+  const hash = await encodeDoc({ lines, angle, view: 'auto', projection: 'persp', coords: 'z-up' })
   const url = new URL('/', location.href)
   url.hash = `s=${hash}`
   if (tab) {

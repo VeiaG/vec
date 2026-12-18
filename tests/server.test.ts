@@ -20,7 +20,10 @@ async function signUp(email: string): Promise<string> {
     body: JSON.stringify({ email, password: 'correct-horse-battery', name: email.split('@')[0] }),
   })
   if (res.status !== 200) throw new Error(`sign-up ${res.status}: ${await res.text()}`)
-  return res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
+  return res.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0])
+    .join('; ')
 }
 
 function call(cookie: string | null, method: string, path: string, body?: unknown) {

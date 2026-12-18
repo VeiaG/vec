@@ -56,6 +56,7 @@ const VIEWPORT: TocEntry[] = [
   s('viewport', 'Viewport', 1),
   s('space', '2D, 3D and Auto'),
   s('projection', 'Perspective and orthographic'),
+  s('coordinates', 'Which way is up'),
   s('view-cube', 'View cube'),
   s('menus', 'Right-click menus'),
   s('hover', 'Hover and colors'),

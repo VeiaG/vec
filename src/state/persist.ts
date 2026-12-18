@@ -35,6 +35,8 @@ export interface SDoc {
   a?: 'rad'
   m?: '2d' | '3d'
   p?: 'ortho'
+  /** Coordinate system: absent = Z up; 'y' = Y up; 'yl' = Y up, left-handed. */
+  cs?: 'y' | 'yl'
 }
 
 export function serialize(doc: Doc): SDoc {
@@ -58,6 +60,7 @@ export function serialize(doc: Doc): SDoc {
     ...(doc.angle === 'rad' ? { a: 'rad' as const } : {}),
     ...(doc.view !== 'auto' ? { m: doc.view } : {}),
     ...(doc.projection === 'ortho' ? { p: 'ortho' as const } : {}),
+    ...(doc.coords === 'y-up' ? { cs: 'y' as const } : doc.coords === 'y-up-left' ? { cs: 'yl' as const } : {}),
   }
 }
 
@@ -70,20 +73,21 @@ export function deserialize(input: unknown): Doc | null {
     s.k === 'g'
       ? { id: ids[i], text: s.t, color: '', visible: !s.h, kind: 'group' as const, ...(s.x ? { collapsed: true } : {}) }
       : {
-      id: ids[i],
-      text: s.t,
-      color: typeof s.c === 'string' && /^#[0-9a-f]{6}$/i.test(s.c) ? s.c : PALETTE[i % PALETTE.length],
-      visible: !s.h,
-      ...(Array.isArray(s.s) && s.s.every(Number.isFinite) ? { slider: { min: s.s[0], max: s.s[1], step: s.s[2] } } : {}),
-      ...(s.b ? { showBasis: true } : {}),
-      ...(typeof s.g === 'number' && raw[s.g]?.k === 'g' ? { group: ids[s.g] } : {}),
-    },
+          id: ids[i],
+          text: s.t,
+          color: typeof s.c === 'string' && /^#[0-9a-f]{6}$/i.test(s.c) ? s.c : PALETTE[i % PALETTE.length],
+          visible: !s.h,
+          ...(Array.isArray(s.s) && s.s.every(Number.isFinite) ? { slider: { min: s.s[0], max: s.s[1], step: s.s[2] } } : {}),
+          ...(s.b ? { showBasis: true } : {}),
+          ...(typeof s.g === 'number' && raw[s.g]?.k === 'g' ? { group: ids[s.g] } : {}),
+        },
   )
   return {
     lines: normalize(lines),
     angle: d.a === 'rad' ? 'rad' : 'deg',
     view: d.m === '2d' || d.m === '3d' ? d.m : 'auto',
     projection: d.p === 'ortho' ? 'ortho' : 'persp',
+    coords: d.cs === 'y' ? 'y-up' : d.cs === 'yl' ? 'y-up-left' : 'z-up',
   }
 }
 
@@ -136,7 +140,7 @@ export async function freeName(base: string): Promise<string> {
 
 /** Put a record into the store as the graph being edited. */
 export function showRecord(rec: DocRecord<SDoc>) {
-  const doc = deserialize(rec.data) ?? { lines: makeLines(['']), angle: 'deg', view: 'auto', projection: 'persp' }
+  const doc = deserialize(rec.data) ?? { lines: makeLines(['']), angle: 'deg', view: 'auto', projection: 'persp', coords: 'z-up' }
   useStore.setState({ ...doc, docId: rec.id, docName: rec.name, focusId: null })
   remember(rec.id, rec.name, serialize(useStore.getState()))
   localStorage.setItem(CURRENT_KEY, rec.id)
@@ -374,7 +378,12 @@ export function startAutosave(): () => void {
     }
     if (applyingRemote) return
     const changed =
-      s.lines !== prev.lines || s.angle !== prev.angle || s.view !== prev.view || s.projection !== prev.projection || s.docName !== prev.docName
+      s.lines !== prev.lines ||
+      s.angle !== prev.angle ||
+      s.view !== prev.view ||
+      s.projection !== prev.projection ||
+      s.coords !== prev.coords ||
+      s.docName !== prev.docName
     if (!changed) return
     pending = saveCurrent
     clearTimeout(timer)

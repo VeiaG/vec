@@ -95,7 +95,12 @@ export function AdminPage() {
       <main className="mx-auto flex max-w-6xl flex-col gap-8 px-5 pt-8 pb-24 sm:px-8">
         <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Stat label="Users" value={String(overview.users)} />
-          <Stat label="Cloud graphs (users)" value={String(overview.regular.graphs)} of={`of ${s.globalGraphCap}`} frac={overview.regular.graphs / s.globalGraphCap} />
+          <Stat
+            label="Cloud graphs (users)"
+            value={String(overview.regular.graphs)}
+            of={`of ${s.globalGraphCap}`}
+            frac={overview.regular.graphs / s.globalGraphCap}
+          />
           <Stat
             label="Storage (users)"
             value={formatBytes(overview.regular.bytes)}
@@ -201,7 +206,9 @@ function SettingsForm({ settings, onSaved }: { settings: Settings; onSaved: (s: 
                   onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
                   className={f.suffix ? 'pr-10' : undefined}
                 />
-                {f.suffix ? <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-muted-foreground">{f.suffix}</span> : null}
+                {f.suffix ? (
+                  <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-muted-foreground">{f.suffix}</span>
+                ) : null}
               </div>
               <span className="text-xs text-muted-foreground">{f.hint}</span>
             </label>
@@ -375,7 +382,14 @@ function SetPasswordDialog({ user, self, onClose }: { user: UserRow; self: boole
           <div className="flex gap-1">
             <Input value={password} onChange={(e) => setPassword(e.target.value)} readOnly={done} className="font-mono" autoFocus />
             {done ? null : (
-              <Button type="button" variant="outline" size="icon" aria-label="Generate another" title="Generate another" onClick={() => setPassword(randomPassword())}>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Generate another"
+                title="Generate another"
+                onClick={() => setPassword(randomPassword())}
+              >
                 <Dices />
               </Button>
             )}
