@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { Loader2, Search, Shield } from 'lucide-react'
+import { Check, Copy, Dices, KeyRound, Loader2, Search, Shield } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
-import { useSession } from '@/lib/authClient'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { authClient, authMessage, useSession } from '@/lib/authClient'
 import { api, refreshCloud, useCloud } from '@/state/cloud'
 import { relativeTime } from '@/state/documents'
 import { navigate } from '@/state/router'
@@ -218,6 +219,7 @@ function SettingsForm({ settings, onSaved }: { settings: Settings; onSaved: (s: 
 
 function UsersTable({ users, defaultLimit, selfId, onChanged }: { users: UserRow[]; defaultLimit: number; selfId: string; onChanged: () => void }) {
   const [query, setQuery] = useState('')
+  const [passwordFor, setPasswordFor] = useState<UserRow | null>(null)
   const q = query.trim().toLowerCase()
   const shown = q ? users.filter((u) => u.email.toLowerCase().includes(q) || u.name.toLowerCase().includes(q)) : users
 
@@ -251,6 +253,7 @@ function UsersTable({ users, defaultLimit, selfId, onChanged }: { users: UserRow
               <th className="px-4 py-2.5 font-medium">Limit</th>
               <th className="px-4 py-2.5 font-medium">Last save</th>
               <th className="px-4 py-2.5 font-medium">Joined</th>
+              <th className="w-0 px-2 py-2.5" />
             </tr>
           </thead>
           <tbody>
@@ -298,6 +301,11 @@ function UsersTable({ users, defaultLimit, selfId, onChanged }: { users: UserRow
                   </td>
                   <td className="px-4 py-2.5 text-muted-foreground">{u.lastSave ? relativeTime(u.lastSave) : '—'}</td>
                   <td className="px-4 py-2.5 text-muted-foreground">{relativeTime(new Date(u.createdAt).getTime())}</td>
+                  <td className="px-2 py-2.5">
+                    <Button variant="ghost" size="icon-sm" aria-label={`Set a password for ${u.email}`} title="Set password" onClick={() => setPasswordFor(u)}>
+                      <KeyRound />
+                    </Button>
+                  </td>
                 </tr>
               )
             })}
@@ -305,7 +313,88 @@ function UsersTable({ users, defaultLimit, selfId, onChanged }: { users: UserRow
         </table>
         {shown.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">No users match “{query}”.</p> : null}
       </div>
+      {passwordFor ? <SetPasswordDialog user={passwordFor} self={passwordFor.id === selfId} onClose={() => setPasswordFor(null)} /> : null}
     </section>
+  )
+}
+
+/** A readable random password: four groups of letters and digits. */
+function randomPassword() {
+  const abc = 'abcdefghjkmnpqrstuvwxyz23456789'
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  return Array.from(bytes, (b) => abc[b % abc.length])
+    .join('')
+    .replace(/(.{4})(?!$)/g, '$1-')
+}
+
+/** Give a user a new password (e.g. they forgot theirs) and pass it on to them yourself. */
+function SetPasswordDialog({ user, self, onClose }: { user: UserRow; self: boolean; onClose: () => void }) {
+  const [password, setPassword] = useState(randomPassword)
+  const [signOut, setSignOut] = useState(!self)
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  const save = async () => {
+    if (password.length < 8) {
+      toast.error('Use at least 8 characters')
+      return
+    }
+    setBusy(true)
+    const r = await authClient.admin.setUserPassword({ userId: user.id, newPassword: password })
+    if (!r.error && signOut && !self) await authClient.admin.revokeUserSessions({ userId: user.id })
+    setBusy(false)
+    if (r.error) toast.error(authMessage(r.error))
+    else setDone(true)
+  }
+  const copy = () => {
+    void navigator.clipboard.writeText(password)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{done ? 'Password set' : 'Set a password'}</DialogTitle>
+          <DialogDescription>
+            {done
+              ? `${user.email} can sign in with this password now. Send it to them; it isn’t shown again.`
+              : `For ${user.email}, e.g. when they forgot theirs. Works for GitHub-only accounts too.`}
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (done) onClose()
+            else void save()
+          }}
+        >
+          <div className="flex gap-1">
+            <Input value={password} onChange={(e) => setPassword(e.target.value)} readOnly={done} className="font-mono" autoFocus />
+            {done ? null : (
+              <Button type="button" variant="outline" size="icon" aria-label="Generate another" title="Generate another" onClick={() => setPassword(randomPassword())}>
+                <Dices />
+              </Button>
+            )}
+            <Button type="button" variant="outline" size="icon" aria-label="Copy" onClick={copy}>
+              {copied ? <Check /> : <Copy />}
+            </Button>
+          </div>
+          {done || self ? null : (
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={signOut} onCheckedChange={(v) => setSignOut(!!v)} />
+              Sign them out on all devices
+            </label>
+          )}
+          <Button type="submit" className="self-end" disabled={busy}>
+            {busy ? <Loader2 className="animate-spin" /> : null} {done ? 'Done' : 'Set password'}
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 

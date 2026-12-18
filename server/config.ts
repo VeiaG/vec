@@ -8,7 +8,8 @@ export interface Config {
   /** Public URL of the site, e.g. https://vec.veiag.dev (used for auth cookies and redirects). */
   baseUrl: string
   secret: string
-  /** Emails that become admins when they sign up (or at startup, if they already exist). */
+  /** Emails that become admins when they sign up (or at startup, if they already exist).
+   *  When empty, the first account created becomes the admin. */
   adminEmails: string[]
   github?: { clientId: string; clientSecret: string }
   /** Serve the built SPA from here (production); unset in development, where Vite serves it. */

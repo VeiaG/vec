@@ -89,12 +89,12 @@ docker build -t vec .
 docker run -d -p 3000:3000 -v vec-data:/app/data \
   -e BETTER_AUTH_SECRET="$(openssl rand -base64 32)" \
   -e BETTER_AUTH_URL=http://localhost:3000 \
-  -e ADMIN_EMAIL=you@example.com \
   --name vec vec
 ```
 
-This gives you Vec on <http://localhost:3000>. Sign up with the `ADMIN_EMAIL` address to become the
-admin; the admin panel is in the account menu. The server keeps everything in one SQLite file in
+This gives you Vec on <http://localhost:3000>. The first account you create is the admin (or, if you
+set `ADMIN_EMAIL`, the accounts with those addresses). The admin panel is in the account menu; it can
+also set a new password for someone who forgot theirs. The server keeps everything in one SQLite file in
 `/app/data`, so mount a volume there. It also caches hashed assets for a year, compresses responses and
 answers `GET /healthz`.
 
@@ -102,7 +102,7 @@ answers `GET /healthz`.
 | ---------------------- | -------- | ------------------------------------------------------------------------ |
 | `BETTER_AUTH_SECRET`   | yes      | Random string, 32+ characters. Signs sessions; keep it stable.           |
 | `BETTER_AUTH_URL`      | yes      | The public URL, e.g. `https://vec.example.com`                           |
-| `ADMIN_EMAIL`          |          | Comma-separated emails that are admins                                   |
+| `ADMIN_EMAIL`          |          | Comma-separated admin emails. Unset: the first account is the admin      |
 | `GITHUB_CLIENT_ID`     |          | Adds “Continue with GitHub”; callback `<URL>/api/auth/callback/github`   |
 | `GITHUB_CLIENT_SECRET` |          |                                                                          |
 | `PORT`, `DATA_DIR`     |          | Defaults `3000` and `/app/data`                                          |

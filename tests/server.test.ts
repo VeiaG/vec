@@ -129,4 +129,33 @@ describe('cloud graphs API', () => {
     const users = (await (await call(admin, 'GET', '/admin/users')).json()) as { id: string }[]
     expect((await call(admin, 'PATCH', `/admin/users/${users[0].id}`, { role: 'user' })).status).toBe(400)
   })
+
+  it('an admin can set someone’s password', async () => {
+    const admin = await signUp('admin@vec.test')
+    await signUp('ann@vec.test')
+    const users = (await (await call(admin, 'GET', '/admin/users')).json()) as { id: string; email: string }[]
+    const ann = users.find((u) => u.email === 'ann@vec.test')!
+    const set = await app.request('/api/auth/admin/set-user-password', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: ORIGIN, cookie: admin },
+      body: JSON.stringify({ userId: ann.id, newPassword: 'a-brand-new-password' }),
+    })
+    expect(set.status).toBe(200)
+    const signIn = await app.request('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: ORIGIN },
+      body: JSON.stringify({ email: 'ann@vec.test', password: 'a-brand-new-password' }),
+    })
+    expect(signIn.status).toBe(200)
+  })
+})
+
+describe('without ADMIN_EMAIL', () => {
+  it('the first account becomes the admin, later ones don’t', async () => {
+    ;({ app } = await createApp(openDb(':memory:'), { ...cfg, adminEmails: [] }))
+    const first = await signUp('first@vec.test')
+    const second = await signUp('second@vec.test')
+    expect((await (await call(first, 'GET', '/me')).json()).admin).toBe(true)
+    expect((await (await call(second, 'GET', '/me')).json()).admin).toBe(false)
+  })
 })

@@ -1,5 +1,5 @@
 // Accounts: Better Auth with email + password (and GitHub if configured), roles from its
-// admin plugin. Sign-ups can be closed by an admin; ADMIN_EMAIL users become admins.
+// admin plugin. Sign-ups can be closed by an admin. Admins: ADMIN_EMAIL users, or else the first user.
 // It is also the OAuth 2.1 authorization server for the MCP endpoint (/mcp): AI clients such as
 // claude.ai or Claude Code register themselves (dynamic client registration), the user signs in
 // and approves on /consent, and the client gets an access token bound to /mcp.
@@ -41,8 +41,11 @@ export function createAuth(db: DatabaseSync, cfg: Config) {
     databaseHooks: {
       user: {
         create: {
-          before: async (user: { email: string } & Record<string, unknown>) =>
-            cfg.adminEmails.includes(user.email.toLowerCase()) ? { data: { ...user, role: 'admin' } } : undefined,
+          // Admins: the ADMIN_EMAIL addresses; without ADMIN_EMAIL, whoever signs up first.
+          before: async (user: { email: string } & Record<string, unknown>) => {
+            const first = !cfg.adminEmails.length && !db.prepare('SELECT 1 FROM "user" LIMIT 1').get()
+            return first || cfg.adminEmails.includes(user.email.toLowerCase()) ? { data: { ...user, role: 'admin' } } : undefined
+          },
         },
       },
     },
