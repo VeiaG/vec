@@ -26,6 +26,7 @@ const GUIDE: TocEntry[] = [
   s('sliders', 'Sliders'),
   s('order', 'Any order'),
   s('notes', 'Notes'),
+  s('groups', 'Groups'),
   s('errors', 'Errors and cycles'),
   s('syntax', 'Syntax', 1),
   s('operators', 'Numbers and operators'),

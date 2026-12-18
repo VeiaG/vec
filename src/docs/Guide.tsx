@@ -57,6 +57,26 @@ export function GettingStarted() {
       </P>
       <LiveExample example={EX.notes} />
 
+      <H3 id="groups">Groups</H3>
+      <P>
+        Groups keep a long sheet tidy — say, helper functions in one, construction lines in another. <em>Group</em> at the bottom of
+        the sidebar adds one; name it right away. Drag lines under its header to put them in (or right-click a line →{' '}
+        <em>Move to group</em>), and drag them out to take them out.
+      </P>
+      <List>
+        <li>The chevron collapses a group: its lines are still evaluated and drawn, they just don't take space in the sidebar.</li>
+        <li>The eye on the header hides everything the group draws, without touching each line's own checkbox.</li>
+        <li>Dragging the header moves the whole group. Enter in the group name adds a line inside it.</li>
+        <li>
+          Groups only organize: names stay global, so <C>v</C> in one group is the same <C>v</C> everywhere, and lines in different
+          groups can refer to each other freely.
+        </li>
+        <li>
+          Right-click the header to <em>Ungroup</em> (the lines stay) or <em>Delete group and lines</em> (with an Undo in the
+          notification).
+        </li>
+      </List>
+
       <H3 id="errors">Errors and cycles</H3>
       <P>
         A line that can't be evaluated shows its error in red, and only that line (and lines that use it) stop working — the rest of

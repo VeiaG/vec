@@ -3,6 +3,7 @@
 
 import { create } from 'zustand'
 import type { AngleMode } from '@/lang/builtins'
+import { isGroup, moveBy, normalize, reorder } from './groups'
 
 export interface SliderSettings {
   min: number
@@ -18,6 +19,12 @@ export interface Line {
   slider?: SliderSettings
   /** For matrices: draw where the basis vectors i, j, k go. */
   showBasis?: boolean
+  /** 'group': a sidebar group header — `text` is its name, `visible` hides all members. */
+  kind?: 'group'
+  /** Id of the group header this line belongs to. */
+  group?: string
+  /** Group headers: members hidden in the sidebar (still evaluated and drawn). */
+  collapsed?: boolean
 }
 
 export type ViewMode = 'auto' | '2d' | '3d'
@@ -72,7 +79,16 @@ interface Store extends Doc {
   setText: (id: string, text: string) => void
   insertAfter: (id: string | null, text?: string) => string
   remove: (id: string) => void
-  move: (from: number, to: number) => void
+  /** Drag and drop in the sidebar (see groups.reorder). */
+  reorder: (activeId: string, overId: string) => void
+  /** Menu "Move up / down". */
+  moveBy: (id: string, dir: -1 | 1) => void
+  /** New group header at the end (or right after `afterId`), focused for naming. */
+  addGroup: (afterId?: string | null) => string
+  /** Put a line into a group (or take it out with undefined). */
+  setGroup: (id: string, group: string | undefined) => void
+  /** Remove a group header: its lines stay (ungroup) or go with it. */
+  deleteGroup: (id: string, withLines: boolean) => void
   patch: (id: string, p: Partial<Line>) => void
   setAngle: (a: AngleMode) => void
   setView: (v: ViewMode) => void
@@ -97,30 +113,70 @@ export const useStore = create<Store>((set, get) => ({
   setText: (id, text) => set((s) => ({ lines: s.lines.map((l) => (l.id === id ? { ...l, text } : l)) })),
 
   insertAfter: (id, text = '') => {
-    const lines = get().lines
-    const line: Line = { id: newId(), text, color: nextColor(lines), visible: true }
+    let lines = get().lines
+    const at = id === null ? undefined : lines.find((l) => l.id === id)
+    // A line added under a header or a member joins that group (opening it if collapsed).
+    const group = isGroup(at) ? at!.id : at?.group
+    if (group) lines = lines.map((l) => (l.id === group && l.collapsed ? { ...l, collapsed: false } : l))
+    const line: Line = { id: newId(), text, color: nextColor(lines), visible: true, ...(group ? { group } : {}) }
     const i = id === null ? lines.length - 1 : lines.findIndex((l) => l.id === id)
     const next = [...lines]
     next.splice(i + 1, 0, line)
-    set({ lines: next, focusId: line.id, focusCaret: 'end' })
+    set({ lines: normalize(next), focusId: line.id, focusCaret: 'end' })
     return line.id
   },
 
   remove: (id) =>
     set((s) => {
       const i = s.lines.findIndex((l) => l.id === id)
-      const lines = s.lines.filter((l) => l.id !== id)
+      // Removing a header ungroups its lines; they stay.
+      const lines = s.lines.filter((l) => l.id !== id).map((l) => (l.group === id ? { ...l, group: undefined } : l))
       const neighbour = lines[Math.max(0, i - 1)]
       return { lines, focusId: neighbour?.id ?? null, focusCaret: 'end' }
     }),
 
-  move: (from, to) =>
+  reorder: (activeId, overId) => set((s) => ({ lines: reorder(s.lines, activeId, overId) })),
+  moveBy: (id, dir) => set((s) => ({ lines: moveBy(s.lines, id, dir) })),
+
+  addGroup: (afterId = null) => {
+    const lines = get().lines
+    const taken = new Set(lines.filter(isGroup).map((l) => l.text))
+    let n = 1
+    while (taken.has(`Group ${n}`)) n++
+    const header: Line = { id: newId(), text: `Group ${n}`, color: '', visible: true, kind: 'group' }
+    const at = afterId ? lines.findIndex((l) => l.id === afterId) : lines.length - 1
+    const next = [...lines]
+    next.splice(at + 1, 0, header)
+    set({ lines: normalize(next), focusId: header.id, focusCaret: 'end' })
+    return header.id
+  },
+
+  setGroup: (id, group) =>
     set((s) => {
-      const lines = [...s.lines]
-      const [l] = lines.splice(from, 1)
-      lines.splice(to, 0, l)
-      return { lines }
+      // Joining a group puts the line at its end.
+      const line = s.lines.find((l) => l.id === id)
+      if (!line || isGroup(line)) return {}
+      const rest = s.lines.filter((l) => l.id !== id)
+      const moved = { ...line, group }
+      let lines: Line[]
+      if (group) {
+        const last = rest.reduce((k, l, i) => (l.id === group || l.group === group ? i : k), -1)
+        lines = [...rest.slice(0, last + 1), moved, ...rest.slice(last + 1)]
+      } else {
+        // Leaving a group: place it right after the group's block.
+        const old = line.group
+        const last = rest.reduce((k, l, i) => (l.id === old || l.group === old ? i : k), -1)
+        lines = [...rest.slice(0, last + 1), moved, ...rest.slice(last + 1)]
+      }
+      return { lines: normalize(lines) }
     }),
+
+  deleteGroup: (id, withLines) =>
+    set((s) => ({
+      lines: withLines
+        ? s.lines.filter((l) => l.id !== id && l.group !== id)
+        : s.lines.filter((l) => l.id !== id).map((l) => (l.group === id ? { ...l, group: undefined } : l)),
+    })),
 
   patch: (id, p) => set((s) => ({ lines: s.lines.map((l) => (l.id === id ? { ...l, ...p } : l)) })),
   setAngle: (angle) => set({ angle }),
@@ -151,6 +207,7 @@ export const getDoc = (): Doc => {
 export function definedNames(lines: Line[]): Set<string> {
   const out = new Set<string>()
   for (const l of lines) {
+    if (isGroup(l)) continue
     const m = /^\s*([\p{L}_][\p{L}\p{N}_']*)\s*(?:\([^)]*\))?\s*=/u.exec(l.text)
     if (m) out.add(m[1])
   }

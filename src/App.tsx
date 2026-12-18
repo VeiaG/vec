@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { Sidebar } from '@/components/Sidebar'
 import { useEvaluation } from '@/hooks/useEvaluation'
 import { spaceDim } from '@/lang/values'
+import { drawnIds } from '@/state/groups'
 import { useStore } from '@/state/store'
 import type { SceneItem } from '@/view/objects'
 import { Viewport } from '@/view/Viewport'
@@ -14,10 +15,11 @@ export default function App() {
   const { items, autoMode } = useMemo(() => {
     const items: SceneItem[] = []
     let has3d = false
+    const drawn = drawnIds(lines) // own checkbox and the group's
     for (const l of lines) {
       const r = result.lines.get(l.id)
       const v = r?.value
-      if (!v || !l.visible || r.error) continue
+      if (!v || !drawn.has(l.id) || r.error) continue
       const dim = spaceDim(v)
       if (dim === 0) continue
       if (v.kind === 'matrix' && !l.showBasis) continue

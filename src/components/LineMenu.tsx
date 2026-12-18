@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Axis3d, Copy, Eye, EyeOff, Grid3x3, Palette, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Axis3d, Copy, Eye, EyeOff, Folder, FolderInput, FolderOutput, FolderPlus, Grid3x3, Palette, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   ContextMenuCheckboxItem,
   ContextMenuGroup,
@@ -13,6 +13,7 @@ import {
 import type { LineResult } from '@/lang/evaluate'
 import { matrixCells, matrixLiteral } from '@/lang/matrixText'
 import { spaceDim } from '@/lang/values'
+import { canMove, isGroup } from '@/state/groups'
 import { useStore } from '@/state/store'
 import { ColorPicker } from './ColorPicker'
 
@@ -33,6 +34,7 @@ export function LineMenuItems({ id, result, fromViewport }: Props) {
   const value = result?.value
   const drawable = !!value && spaceDim(value) > 0
   const isMatrix = value?.kind === 'matrix' && drawable
+  const groups = lines.filter(isGroup)
 
   return (
     <>
@@ -53,12 +55,41 @@ export function LineMenuItems({ id, result, fromViewport }: Props) {
           <ContextMenuItem onClick={() => s.duplicate(id)}>
             <Copy /> Duplicate
           </ContextMenuItem>
-          <ContextMenuItem disabled={index === 0} onClick={() => s.move(index, index - 1)}>
+          <ContextMenuItem disabled={!canMove(lines, id, -1)} onClick={() => s.moveBy(id, -1)}>
             <ArrowUp /> Move up
           </ContextMenuItem>
-          <ContextMenuItem disabled={index === lines.length - 1} onClick={() => s.move(index, index + 1)}>
+          <ContextMenuItem disabled={!canMove(lines, id, 1)} onClick={() => s.moveBy(id, 1)}>
             <ArrowDown /> Move down
           </ContextMenuItem>
+          <ContextMenuSub>
+            <ContextMenuSubTrigger>
+              <FolderInput /> Move to group
+            </ContextMenuSubTrigger>
+            <ContextMenuSubContent className="w-48">
+              {groups.map((g) => (
+                <ContextMenuItem key={g.id} disabled={line.group === g.id} onClick={() => s.setGroup(id, g.id)}>
+                  <Folder /> <span className="truncate">{g.text || 'Untitled group'}</span>
+                </ContextMenuItem>
+              ))}
+              {groups.length ? <ContextMenuSeparator /> : null}
+              <ContextMenuItem
+                onClick={() => {
+                  // New group right where the line is, with the line inside it.
+                  const first = index === 0
+                  const g = s.addGroup(first ? null : (line.group ?? lines[index - 1].id))
+                  s.setGroup(id, g)
+                  if (first) s.reorder(g, useStore.getState().lines[0].id)
+                }}
+              >
+                <FolderPlus /> New group
+              </ContextMenuItem>
+              {line.group ? (
+                <ContextMenuItem onClick={() => s.setGroup(id, undefined)}>
+                  <FolderOutput /> Remove from group
+                </ContextMenuItem>
+              ) : null}
+            </ContextMenuSubContent>
+          </ContextMenuSub>
         </>
       )}
       {value?.kind === 'matrix' && !matrixCells(line.text) ? (

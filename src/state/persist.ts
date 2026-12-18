@@ -4,6 +4,7 @@
 // new graph instead of overwriting yours.
 
 import { getRecord, listRecords, putRecord, type DocRecord } from './db'
+import { normalize } from './groups'
 import { EXAMPLES } from './examples'
 import { getDoc, makeLines, newId, PALETTE, useStore, type Doc, type Line } from './store'
 
@@ -19,6 +20,12 @@ interface SLine {
   h?: 1
   s?: [number, number, number]
   b?: 1
+  /** Group header. */
+  k?: 'g'
+  /** Collapsed group. */
+  x?: 1
+  /** Index (in this list) of the group header this line belongs to. */
+  g?: number
 }
 export interface SDoc {
   v: 1
@@ -32,7 +39,15 @@ export function serialize(doc: Doc): SDoc {
   return {
     v: 1,
     l: doc.lines.map((l) => {
+      if (l.kind === 'group') {
+        const g: SLine = { t: l.text, k: 'g' }
+        if (!l.visible) g.h = 1
+        if (l.collapsed) g.x = 1
+        return g
+      }
       const s: SLine = { t: l.text, c: l.color }
+      const gi = l.group ? doc.lines.findIndex((h) => h.id === l.group) : -1
+      if (gi >= 0) s.g = gi
       if (!l.visible) s.h = 1
       if (l.slider) s.s = [l.slider.min, l.slider.max, l.slider.step]
       if (l.showBasis) s.b = 1
@@ -44,21 +59,26 @@ export function serialize(doc: Doc): SDoc {
   }
 }
 
-export function deserialize(raw: unknown): Doc | null {
-  const d = raw as SDoc
+export function deserialize(input: unknown): Doc | null {
+  const d = input as SDoc
   if (!d || d.v !== 1 || !Array.isArray(d.l)) return null
-  const lines: Line[] = d.l
-    .filter((s) => typeof s?.t === 'string')
-    .map((s, i) => ({
-      id: newId(),
+  const raw = d.l.filter((s) => typeof s?.t === 'string')
+  const ids = raw.map(() => newId())
+  const lines: Line[] = raw.map((s, i) =>
+    s.k === 'g'
+      ? { id: ids[i], text: s.t, color: '', visible: !s.h, kind: 'group' as const, ...(s.x ? { collapsed: true } : {}) }
+      : {
+      id: ids[i],
       text: s.t,
       color: typeof s.c === 'string' && /^#[0-9a-f]{6}$/i.test(s.c) ? s.c : PALETTE[i % PALETTE.length],
       visible: !s.h,
       ...(Array.isArray(s.s) && s.s.every(Number.isFinite) ? { slider: { min: s.s[0], max: s.s[1], step: s.s[2] } } : {}),
       ...(s.b ? { showBasis: true } : {}),
-    }))
+      ...(typeof s.g === 'number' && raw[s.g]?.k === 'g' ? { group: ids[s.g] } : {}),
+    },
+  )
   return {
-    lines,
+    lines: normalize(lines),
     angle: d.a === 'rad' ? 'rad' : 'deg',
     view: d.m === '2d' || d.m === '3d' ? d.m : 'auto',
     projection: d.p === 'ortho' ? 'ortho' : 'persp',

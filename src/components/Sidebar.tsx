@@ -1,7 +1,7 @@
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { restrictToVerticalAxis } from './dndModifiers'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { ChevronDown, CircleHelp, Grid3x3, Link2, Moon, Plus, Sun } from 'lucide-react'
+import { ChevronDown, CircleHelp, FolderPlus, Grid3x3, Link2, Moon, Plus, Sun } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -18,9 +18,11 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { identityCells, serializeMatrix } from '@/lang/matrixText'
+import { isGroup, visibleRows } from '@/state/groups'
 import { uniqueName, useStore } from '@/state/store'
 import { openMatrixEditor } from './MatrixEditor'
 import { GraphMenu } from './GraphMenu'
+import { GroupRow } from './GroupRow'
 import { LineRow } from './LineRow'
 
 export function Sidebar({ result }: { result: DocResult }) {
@@ -30,10 +32,11 @@ export function Sidebar({ result }: { result: DocResult }) {
 
   const onDragEnd = (e: DragEndEvent) => {
     if (!e.over || e.active.id === e.over.id) return
-    const from = lines.findIndex((l) => l.id === e.active.id)
-    const to = lines.findIndex((l) => l.id === e.over!.id)
-    useStore.getState().move(from, to)
+    useStore.getState().reorder(String(e.active.id), String(e.over.id))
   }
+  // Rows as shown (collapsed groups hide their lines) and gutter numbers for definition lines.
+  const rows = visibleRows(lines)
+  const numbers = new Map(lines.filter((l) => !isGroup(l)).map((l, i) => [l.id, i + 1]))
 
   return (
     <aside className="flex h-full w-[400px] shrink-0 flex-col border-r border-border bg-background">
@@ -79,21 +82,41 @@ export function Sidebar({ result }: { result: DocResult }) {
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} onDragEnd={onDragEnd}>
-          <SortableContext items={lines.map((l) => l.id)} strategy={verticalListSortingStrategy}>
-            {lines.map((l, i) => (
-              <LineRow key={l.id} line={l} index={i} result={result.lines.get(l.id)} isLast={i === lines.length - 1} />
-            ))}
+          <SortableContext items={rows.map((l) => l.id)} strategy={verticalListSortingStrategy}>
+            {rows.map((l, i) =>
+              isGroup(l) ? (
+                <GroupRow key={l.id} line={l} result={result} />
+              ) : (
+                <LineRow
+                  key={l.id}
+                  line={l}
+                  number={numbers.get(l.id) ?? 0}
+                  member={!!l.group}
+                  result={result.lines.get(l.id)}
+                  isLast={i === rows.length - 1}
+                />
+              ),
+            )}
           </SortableContext>
         </DndContext>
         <div className="flex items-center">
           <button
             type="button"
+            title="Enter in a line adds one too"
             onClick={() => useStore.getState().insertAfter(null)}
             className="flex flex-1 items-center gap-2 px-3 py-2.5 text-left text-xs text-muted-foreground hover:bg-muted/50"
           >
-            <Plus className="size-3.5" /> Add line <span className="ml-auto opacity-60">Enter in a line adds one too</span>
+            <Plus className="size-3.5" /> Add line
           </button>
           <AddMatrixMenu />
+          <button
+            type="button"
+            title="Add a group to organize lines"
+            onClick={() => useStore.getState().addGroup()}
+            className="flex items-center gap-1.5 border-l px-3 py-2.5 text-xs text-muted-foreground hover:bg-muted/50"
+          >
+            <FolderPlus className="size-3.5" /> Group
+          </button>
         </div>
       </div>
     </aside>

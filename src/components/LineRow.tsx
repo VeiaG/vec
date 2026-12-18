@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import type { LineResult } from '@/lang/evaluate'
 import { matrixCells } from '@/lang/matrixText'
 import { spaceDim } from '@/lang/values'
+import { visibleRows } from '@/state/groups'
 import { useStore, type Line } from '@/state/store'
 import { cn } from '@/lib/utils'
 import { ColorPicker } from './ColorPicker'
@@ -22,12 +23,15 @@ const ROW_ACTION_HIDDEN =
 
 interface Props {
   line: Line
-  index: number
+  /** Shown in the gutter: position among definition lines (group headers don't count). */
+  number: number
+  /** Inside a group: indented under its header. */
+  member?: boolean
   result?: LineResult
   isLast: boolean
 }
 
-export function LineRow({ line, index, result, isLast }: Props) {
+export function LineRow({ line, number, member, result, isLast }: Props) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: line.id,
   })
@@ -55,11 +59,14 @@ export function LineRow({ line, index, result, isLast }: Props) {
   }, [focusId, focusCaret, line.id, focus])
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    const lines = useStore.getState().lines
+    const all = useStore.getState().lines
+    // Arrow keys walk the rows as shown (collapsed groups skipped).
+    const lines = visibleRows(all)
+    const index = lines.findIndex((l) => l.id === line.id)
     if (e.key === 'Enter') {
       e.preventDefault()
       insertAfter(line.id)
-    } else if (e.key === 'Backspace' && line.text === '' && lines.length > 1) {
+    } else if (e.key === 'Backspace' && line.text === '' && all.length > 1) {
       e.preventDefault()
       remove(line.id)
     } else if (e.key === 'ArrowUp' && index > 0) {
@@ -102,12 +109,12 @@ export function LineRow({ line, index, result, isLast }: Props) {
           className="flex w-7 shrink-0 cursor-grab touch-none flex-col items-center bg-muted/40 pt-2.5 text-[10px] text-muted-foreground select-none active:cursor-grabbing"
           title="Drag to reorder"
         >
-          <span className="group-hover:hidden">{index + 1}</span>
+          <span className="group-hover:hidden">{number}</span>
           <GripVertical className="hidden size-3.5 group-hover:block" />
         </div>
 
         {/* Color swatch doubles as the visibility checkbox; the color is picked from a popover. */}
-        <div className="flex w-8 shrink-0 justify-center pt-2">
+        <div className={cn('flex w-8 shrink-0 justify-center pt-2', member && 'ml-3 border-l-2 border-border')}>
           {drawable ? (
             <Swatch line={line} onToggle={() => patch(line.id, { visible: !line.visible })} />
           ) : result?.fn ? (
