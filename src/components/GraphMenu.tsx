@@ -1,5 +1,20 @@
 import { useState } from 'react'
-import { BookOpen, ChevronDown, Copy, Download, FilePlus2, GraduationCap, LayoutGrid, Pencil, Trash2, Upload } from 'lucide-react'
+import { toast } from 'sonner'
+import {
+  BookOpen,
+  ChevronDown,
+  Cloud,
+  CloudUpload,
+  Copy,
+  Download,
+  FilePlus2,
+  GraduationCap,
+  HardDriveDownload,
+  LayoutGrid,
+  Pencil,
+  Trash2,
+  Upload,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -12,7 +27,8 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { createGraph, duplicateGraph, exportGraph, renameGraph } from '@/state/documents'
+import { isCloudId, useCloud, useCloudRoom } from '@/state/cloud'
+import { createGraph, duplicateGraph, exportGraph, moveGraph, renameGraph } from '@/state/documents'
 import { EXAMPLES } from '@/state/examples'
 import { freeName } from '@/state/persist'
 import { navigate } from '@/state/router'
@@ -26,6 +42,17 @@ export function GraphMenu() {
   const [renaming, setRenaming] = useState(false)
   const [newOpen, setNewOpen] = useState(false)
   const importer = useImport({ openSingle: true })
+  const cloud = isCloudId(docId)
+  const signedIn = useCloud((s) => !!s.me)
+  const room = useCloudRoom()
+  const move = async () => {
+    try {
+      await moveGraph(docId, cloud ? 'local' : 'cloud')
+      toast.success(cloud ? 'Moved to this browser' : 'Moved to the cloud')
+    } catch (err) {
+      toast.error((err as Error).message)
+    }
+  }
 
   if (renaming) {
     return (
@@ -53,6 +80,7 @@ export function GraphMenu() {
             />
           }
         >
+          {cloud ? <Cloud className="size-3.5 shrink-0 opacity-60" aria-label="Cloud graph" /> : null}
           <span className="truncate">{docName || 'Untitled'}</span>
           <ChevronDown className="size-3.5 shrink-0 opacity-60" />
         </DropdownMenuTrigger>
@@ -82,12 +110,22 @@ export function GraphMenu() {
           <DropdownMenuItem onClick={() => setRenaming(true)}>
             <Pencil /> Rename
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => duplicateGraph(docId)}>
+          <DropdownMenuItem onClick={() => duplicateGraph(docId).catch((err) => toast.error((err as Error).message))}>
             <Copy /> Duplicate
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => exportGraph()}>
             <Download /> Export to file
           </DropdownMenuItem>
+          {cloud ? (
+            <DropdownMenuItem onClick={move}>
+              <HardDriveDownload /> Move to this browser
+            </DropdownMenuItem>
+          ) : signedIn ? (
+            <DropdownMenuItem onClick={move} disabled={!room.can} title={room.why}>
+              <CloudUpload /> Move to cloud
+              <span className="ml-auto text-xs text-muted-foreground">{room.label}</span>
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem onClick={importer.choose}>
             <Upload /> Import from file…
           </DropdownMenuItem>

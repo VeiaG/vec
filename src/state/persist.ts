@@ -5,6 +5,8 @@
 
 import { getRecord, listRecords, putRecord, type DocRecord } from './db'
 import { normalize } from './groups'
+import { toast } from 'sonner'
+import { getCloudGraph, isCloudId, updateCloudGraph, type CloudError } from './cloud'
 import { graphIdOf, graphPath, navigate } from './router'
 import { getDoc, makeLines, newId, PALETTE, useStore, type Doc, type Line } from './store'
 
@@ -202,13 +204,23 @@ export async function bootstrap(): Promise<void> {
 }
 
 /** Open a saved graph in the editor (saving the current one first). False if there is no such graph. */
-export async function openRecord(id: string): Promise<boolean> {
-  if (useStore.getState().docId === id) return true
+export async function openRecord(id: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  if (useStore.getState().docId === id) return { ok: true }
   await flushSave()
+  if (isCloudId(id)) {
+    try {
+      const g = await getCloudGraph(id)
+      showRecord({ id: g.id, name: g.name, createdAt: g.createdAt, updatedAt: g.updatedAt, data: g.data })
+      return { ok: true }
+    } catch (e) {
+      const err = e as CloudError
+      return { ok: false, message: err.status === 401 ? 'Sign in to open this cloud graph.' : err.message }
+    }
+  }
   const rec = await getRecord<SDoc>(id)
-  if (!rec) return false
+  if (!rec) return { ok: false, message: 'That graph isn’t saved in this browser.' }
   showRecord(rec)
-  return true
+  return { ok: true }
 }
 
 /** The graph a fresh visit to the editor without an id would continue: last open, else most recent. */
@@ -231,14 +243,30 @@ export async function flushSave() {
   if (p) await p()
 }
 
+let cloudSaveFailed = false
+
 async function saveCurrent() {
   const s = useStore.getState()
   if (!s.docId) return
   const data = serialize(getDoc())
+  // A last-resort copy of the open graph, wherever it lives.
+  localStorage.setItem(BACKUP_KEY, JSON.stringify({ id: s.docId, name: s.docName, data }))
+  if (isCloudId(s.docId)) {
+    try {
+      await updateCloudGraph(s.docId, { name: s.docName, data })
+      if (cloudSaveFailed) toast.success('Saved to the cloud again', { id: 'cloud-save' })
+      cloudSaveFailed = false
+    } catch (e) {
+      cloudSaveFailed = true
+      const err = e as CloudError
+      const msg = err.status === 401 ? 'Signed out — changes to this cloud graph aren’t being saved.' : `Not saved: ${err.message}`
+      toast.error(msg, { id: 'cloud-save', duration: 10000 })
+    }
+    return
+  }
   const old = await getRecord<SDoc>(s.docId)
   const now = Date.now()
   await putRecord<SDoc>({ id: s.docId, name: s.docName, createdAt: old?.createdAt ?? now, updatedAt: now, data })
-  localStorage.setItem(BACKUP_KEY, JSON.stringify({ id: s.docId, name: s.docName, data }))
   useStore.setState((st) => ({ listVersion: st.listVersion + 1 }))
 }
 

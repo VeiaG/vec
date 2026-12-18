@@ -5,9 +5,11 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { getRecord } from '@/state/db'
-import { createGraph, deleteGraph, importFile, openGraph, restoreGraph, type GraphRecord } from '@/state/documents'
-import { freeName, type SDoc } from '@/state/persist'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { useCloud, useCloudRoom } from '@/state/cloud'
+import { createGraph, deleteGraph, importFile, openGraph, readGraph, restoreGraph, type Where } from '@/state/documents'
+import { freeName } from '@/state/persist'
+import { Cloud, HardDrive } from 'lucide-react'
 
 /** Text field that commits on Enter / blur and cancels on Escape (onDone(null)). */
 export function InlineName({
@@ -44,9 +46,12 @@ export function InlineName({
   )
 }
 
-/** Name a new empty graph, then open it. */
+/** Name a new empty graph and choose where it lives, then open it. */
 export function NewGraphDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const [name, setName] = useState('')
+  const [where, setWhere] = useState<Where>('local')
+  const signedIn = useCloud((s) => !!s.me)
+  const room = useCloudRoom()
   const inputRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (!open) return
@@ -61,18 +66,47 @@ export function NewGraphDialog({ open, onOpenChange }: { open: boolean; onOpenCh
       <DialogContent>
         <DialogHeader>
           <DialogTitle>New graph</DialogTitle>
-          <DialogDescription>Starts empty and is saved in this browser as you type.</DialogDescription>
+          <DialogDescription>Starts empty and saves as you type.</DialogDescription>
         </DialogHeader>
         <form
-          className="flex gap-2"
+          className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault()
             onOpenChange(false)
-            void createGraph(name)
+            createGraph(name, undefined, undefined, where === 'cloud' && room.can ? 'cloud' : 'local').catch((err) =>
+              toast.error((err as Error).message),
+            )
           }}
         >
           <Input ref={inputRef} autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" />
-          <Button type="submit">Create</Button>
+          {signedIn ? (
+            <div className="flex flex-col gap-1.5">
+              <ToggleGroup
+                variant="outline"
+                spacing={0}
+                value={[room.can ? where : 'local']}
+                onValueChange={(v: unknown[]) => v[0] && setWhere(v[0] as Where)}
+                className="w-full"
+              >
+                <ToggleGroupItem value="local" className="flex-1">
+                  <HardDrive /> This browser
+                </ToggleGroupItem>
+                <ToggleGroupItem value="cloud" className="flex-1" disabled={!room.can}>
+                  <Cloud /> Cloud <span className="text-muted-foreground">· {room.label}</span>
+                </ToggleGroupItem>
+              </ToggleGroup>
+              <p className="text-xs text-muted-foreground">
+                {!room.can && room.why
+                  ? room.why
+                  : where === 'cloud'
+                    ? 'Saved to your account: open it on any device, and AI agents can work on it.'
+                    : 'Saved only in this browser — no limits.'}
+              </p>
+            </div>
+          ) : null}
+          <Button type="submit" className="self-end">
+            Create
+          </Button>
         </form>
       </DialogContent>
     </Dialog>
@@ -81,12 +115,17 @@ export function NewGraphDialog({ open, onOpenChange }: { open: boolean; onOpenCh
 
 /** Delete right away, with Undo in the toast. */
 export async function deleteWithUndo(id: string) {
-  const rec = await getRecord<SDoc>(id)
+  const rec = await readGraph(id)
   if (!rec) return
-  await deleteGraph(id)
+  try {
+    await deleteGraph(id)
+  } catch (err) {
+    toast.error((err as Error).message)
+    return
+  }
   toast(`Deleted “${rec.name}”`, {
     duration: 8000,
-    action: { label: 'Undo', onClick: () => void restoreGraph(rec as GraphRecord) },
+    action: { label: 'Undo', onClick: () => void restoreGraph(rec).catch((err) => toast.error((err as Error).message)) },
   })
 }
 

@@ -1,13 +1,28 @@
-// Saved-graph management on top of IndexedDB: new / open / rename / duplicate / delete / import / export.
+// Saved-graph management: new / open / rename / duplicate / delete / move / import / export,
+// for graphs in this browser (IndexedDB, ids "l…") and cloud graphs (server, ids "c…").
 // Opening a graph is a navigation to /g/<id>; the editor route loads it.
 
 import { useEffect, useState } from 'react'
+import {
+  createCloudGraph,
+  deleteCloudGraph,
+  getCloudGraph,
+  isCloudId,
+  refreshCloud,
+  updateCloudGraph,
+  useCloud,
+} from './cloud'
 import { deleteRecord, getRecord, listRecords, putRecord, type DocRecord } from './db'
 import { deserialize, flushSave, freeName, newRecord, serialize, type SDoc } from './persist'
 import { graphIdOf, graphPath, navigate } from './router'
 import { makeLines, useStore, type Doc } from './store'
 
 export type GraphRecord = DocRecord<SDoc>
+export type Where = 'local' | 'cloud'
+/** A graph as the home screen lists it. */
+export type GraphEntry = GraphRecord & { where: Where }
+
+export const whereOf = (id: string): Where => (isCloudId(id) ? 'cloud' : 'local')
 
 const bumpList = () => useStore.setState((s) => ({ listVersion: s.listVersion + 1 }))
 
@@ -15,14 +30,30 @@ export function openGraph(id: string) {
   navigate(graphPath(id))
 }
 
-/** Create a graph (empty, or from given lines) and open it. */
-export async function createGraph(name: string, lines: string[] = [''], opts: Partial<Doc> = {}) {
-  const doc: Doc = { lines: makeLines(lines), angle: 'deg', view: 'auto', projection: 'persp', ...opts }
-  const rec = newRecord(name.trim() || (await freeName('Untitled')), serialize(doc))
+/** Any graph's saved record, from wherever it lives (null if gone). */
+export async function readGraph(id: string): Promise<GraphRecord | null> {
+  if (!isCloudId(id)) return (await getRecord<SDoc>(id)) ?? null
+  const cached = useCloud.getState().graphs?.find((g) => g.id === id)
+  const g = cached ?? (await getCloudGraph(id).catch(() => null))
+  return g ? { id: g.id, name: g.name, createdAt: g.createdAt, updatedAt: g.updatedAt, data: g.data } : null
+}
+
+/** Store a new graph (locally or in the cloud); returns its id. Cloud errors (limits) are thrown. */
+async function storeNew(where: Where, name: string, data: SDoc, createdAt?: number): Promise<string> {
+  if (where === 'cloud') return (await createCloudGraph(name, data, createdAt)).id
+  const rec = newRecord(name, data)
+  if (createdAt) rec.createdAt = createdAt
   await putRecord(rec)
   bumpList()
-  openGraph(rec.id)
   return rec.id
+}
+
+/** Create a graph (empty, or from given lines) and open it. */
+export async function createGraph(name: string, lines: string[] = [''], opts: Partial<Doc> = {}, where: Where = 'local') {
+  const doc: Doc = { lines: makeLines(lines), angle: 'deg', view: 'auto', projection: 'persp', ...opts }
+  const id = await storeNew(where, name.trim() || (await freeName('Untitled')), serialize(doc))
+  openGraph(id)
+  return id
 }
 
 export async function renameGraph(id: string, name: string) {
@@ -36,27 +67,30 @@ export async function renameGraph(id: string, name: string) {
     bumpList()
     return
   }
+  if (isCloudId(id)) {
+    await updateCloudGraph(id, { name: clean })
+    return
+  }
   const rec = await getRecord<SDoc>(id)
   if (!rec) return
   await putRecord({ ...rec, name: clean })
   bumpList()
 }
 
-/** Copy a graph; open the copy unless `open` is false. Returns the copy's id. */
+/** Copy a graph next to the original; open the copy unless `open` is false. Returns the copy's id. */
 export async function duplicateGraph(id: string, open = true): Promise<string | null> {
   await flushSave()
-  const rec = await getRecord<SDoc>(id)
+  const rec = await readGraph(id)
   if (!rec) return null
-  const copy = newRecord(await freeName(`${rec.name} copy`), rec.data)
-  await putRecord(copy)
-  bumpList()
-  if (open) openGraph(copy.id)
-  return copy.id
+  const copy = await storeNew(whereOf(id), await freeName(`${rec.name} copy`), rec.data)
+  if (open) openGraph(copy)
+  return copy
 }
 
 /** Delete a graph. If it is the one open in the editor, go back to the list. */
 export async function deleteGraph(id: string) {
-  await deleteRecord(id)
+  if (isCloudId(id)) await deleteCloudGraph(id)
+  else await deleteRecord(id)
   if (id === useStore.getState().docId) {
     // Nothing left to autosave into.
     useStore.setState({ docId: '', docName: '' })
@@ -65,10 +99,34 @@ export async function deleteGraph(id: string) {
   bumpList()
 }
 
-/** Put a deleted graph back (Undo). */
+/** Put a deleted graph back (Undo). A cloud graph comes back with a new id. */
 export async function restoreGraph(rec: GraphRecord) {
-  await putRecord(rec)
+  if (isCloudId(rec.id)) await createCloudGraph(rec.name, rec.data, rec.createdAt)
+  else await putRecord(rec)
   bumpList()
+}
+
+/**
+ * Move a graph between this browser and the cloud: copy it over, then delete the original.
+ * If it's open, the editor follows it to the new id. Returns the new id; throws on cloud errors.
+ */
+export async function moveGraph(id: string, to: Where): Promise<string> {
+  if (whereOf(id) === to) return id
+  await flushSave()
+  const rec = await readGraph(id)
+  if (!rec) throw new Error('That graph no longer exists.')
+  const newId = await storeNew(to, rec.name, rec.data, rec.createdAt)
+  if (isCloudId(id)) await deleteCloudGraph(id)
+  else await deleteRecord(id)
+  if (id === useStore.getState().docId) {
+    // Replace the URL first, so the old id doesn't stay in the history.
+    if (graphIdOf(location.pathname)) navigate(graphPath(newId), true)
+    useStore.setState({ docId: newId })
+    localStorage.setItem('vector-playground:current', newId)
+  }
+  bumpList()
+  void refreshCloud()
+  return newId
 }
 
 // ── files ──
@@ -100,16 +158,17 @@ function download(name: string, content: unknown) {
 /** Save a graph (default: the open one) as a .vector.json file. */
 export async function exportGraph(id = useStore.getState().docId) {
   await flushSave()
-  const rec = await getRecord<SDoc>(id)
+  const rec = await readGraph(id)
   if (!rec) return
   const file: GraphFile = { format: 'vector-playground', version: 1, name: rec.name, data: rec.data }
   download(`${fileName(rec.name)}.vector.json`, file)
 }
 
-/** Every saved graph in one file. */
+/** Every graph — this browser's and the cloud's — in one file. */
 export async function exportAll(): Promise<number> {
   await flushSave()
-  const records = await listRecords<SDoc>()
+  const cloud = (useCloud.getState().graphs ?? []).map((g) => ({ ...g }))
+  const records = [...(await listRecords<SDoc>()), ...cloud]
   const bundle: GraphBundle = {
     format: 'vec-graphs',
     version: 1,

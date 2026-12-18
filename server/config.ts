@@ -1,0 +1,41 @@
+// Server configuration from the environment. Everything has a development default
+// except the secret, which production must set.
+
+export interface Config {
+  port: number
+  /** Where the SQLite file lives (mount a volume here in Docker). */
+  dataDir: string
+  /** Public URL of the site, e.g. https://vec.veiag.dev (used for auth cookies and redirects). */
+  baseUrl: string
+  secret: string
+  /** Emails that become admins when they sign up (or at startup, if they already exist). */
+  adminEmails: string[]
+  github?: { clientId: string; clientSecret: string }
+  /** Serve the built SPA from here (production); unset in development, where Vite serves it. */
+  distDir?: string
+  production: boolean
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const production = env.NODE_ENV === 'production'
+  const secret = env.BETTER_AUTH_SECRET ?? ''
+  if (production && secret.length < 32) {
+    throw new Error('Set BETTER_AUTH_SECRET to a random string of at least 32 characters (e.g. `openssl rand -base64 32`).')
+  }
+  return {
+    port: Number(env.PORT ?? 3000),
+    dataDir: env.DATA_DIR ?? './data',
+    baseUrl: (env.BETTER_AUTH_URL ?? env.BASE_URL ?? 'http://localhost:5199').replace(/\/+$/, ''),
+    secret: secret || 'dev-secret-not-for-production-use-0123456789',
+    adminEmails: (env.ADMIN_EMAIL ?? env.ADMIN_EMAILS ?? '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+    github:
+      env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+        ? { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET }
+        : undefined,
+    distDir: env.DIST_DIR ?? (production ? './dist' : undefined),
+    production,
+  }
+}

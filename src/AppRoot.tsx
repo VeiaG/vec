@@ -1,24 +1,47 @@
-// Picks the screen from the path: / → home, /g/<id> → the editor for that graph.
+// Picks the screen from the path: / → home, /g/<id> → the editor for that graph,
+// /login, /account, /admin → those screens.
 
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import App from '@/App'
+import { AccountPage } from '@/components/AccountPage'
+import { AdminPage } from '@/components/AdminPage'
 import { Home } from '@/components/Home'
+import { LoginPage } from '@/components/LoginPage'
+import { useSession } from '@/lib/authClient'
+import { setSignedIn } from '@/state/cloud'
 import { openRecord } from '@/state/persist'
 import { graphIdOf, navigate, usePath } from '@/state/router'
 import { useStore } from '@/state/store'
 
+const PAGES: Record<string, () => React.ReactNode> = {
+  '/': () => <Home />,
+  '/login': () => <LoginPage />,
+  '/account': () => <AccountPage />,
+  '/admin': () => <AdminPage />,
+}
+
 export function AppRoot() {
   const path = usePath()
   const id = graphIdOf(path)
-  const home = path === '/'
+  const page = PAGES[path.replace(/\/+$/, '') || '/']
+  useSessionSync()
 
   useEffect(() => {
-    if (!home && !id) navigate('/', true)
-  }, [home, id])
+    if (!page && !id) navigate('/', true)
+  }, [page, id])
 
   if (id) return <EditorRoute id={id} />
-  return home ? <Home /> : null
+  return page ? page() : null
+}
+
+/** Keep the cloud store in step with the session (sign in / out, also in another tab). */
+function useSessionSync() {
+  const { data: session, isPending } = useSession()
+  const userId = session?.user.id
+  useEffect(() => {
+    if (!isPending) setSignedIn(userId ?? null)
+  }, [isPending, userId])
 }
 
 function EditorRoute({ id }: { id: string }) {
@@ -26,10 +49,10 @@ function EditorRoute({ id }: { id: string }) {
 
   useEffect(() => {
     let alive = true
-    openRecord(id).then((ok) => {
+    openRecord(id).then((r) => {
       if (!alive) return
-      if (!ok) {
-        toast.error('That graph isn’t saved in this browser')
+      if (!r.ok) {
+        toast.error(r.message)
         navigate('/', true)
         return
       }

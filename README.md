@@ -37,6 +37,9 @@ label(point(v), `|v| = ${length(v)}`)
 - **Organized graphs.** Groups, drag and drop, colors and visibility. A home screen shows every graph
   saved in this browser (IndexedDB) with a live thumbnail, plus import and export of one graph or all of them.
 - **Share links.** The whole graph is compressed into the URL hash, so it never reaches a server.
+- **Optional accounts and cloud graphs.** Sign in to keep a few graphs on the server and open them
+  anywhere. Move any graph between the browser and the cloud, or export everything to JSON. An admin
+  panel sets per-user limits, server-wide caps and whether sign-ups are open.
 - **Documentation with live examples** at `/docs`. Every example can be edited in place.
 
 <table>
@@ -56,26 +59,49 @@ label(point(v), `|v| = ${length(v)}`)
   </tr>
 </table>
 
-Everything runs in the browser. There are no accounts and nothing is sent anywhere. Accounts, cloud
-graphs and an MCP server for AI agents are planned as an optional extra on top.
+Everything runs in the browser, and an account is optional: graphs kept in the browser are unlimited
+and never sent anywhere. An MCP server, so AI agents can work on your cloud graphs, is next.
 
 ## Self-hosting
 
-Vec is a static single-page app, so you can host it in either of two ways.
+Vec is a single-page app with a small Node server for accounts and cloud graphs (SQLite, no external
+database). Host it with Docker for everything, or as plain static files without accounts.
 
 ### Docker (recommended)
 
 ```sh
 git clone https://github.com/VeiaG/vec.git && cd vec
 docker build -t vec .
-docker run -d -p 3000:3000 --name vec vec
+docker run -d -p 3000:3000 -v vec-data:/app/data \
+  -e BETTER_AUTH_SECRET="$(openssl rand -base64 32)" \
+  -e BETTER_AUTH_URL=http://localhost:3000 \
+  -e ADMIN_EMAIL=you@example.com \
+  --name vec vec
 ```
 
-This gives you Vec on <http://localhost:3000>. The image builds the app and serves it with a small Node
-server. That server caches hashed assets for a year, compresses responses and answers `GET /healthz`.
+This gives you Vec on <http://localhost:3000>. Sign up with the `ADMIN_EMAIL` address to become the
+admin; the admin panel is in the account menu. The server keeps everything in one SQLite file in
+`/app/data`, so mount a volume there. It also caches hashed assets for a year, compresses responses and
+answers `GET /healthz`.
+
+| Variable               | Required | Meaning                                                                  |
+| ---------------------- | -------- | ------------------------------------------------------------------------ |
+| `BETTER_AUTH_SECRET`   | yes      | Random string, 32+ characters. Signs sessions; keep it stable.           |
+| `BETTER_AUTH_URL`      | yes      | The public URL, e.g. `https://vec.example.com`                           |
+| `ADMIN_EMAIL`          |          | Comma-separated emails that are admins                                   |
+| `GITHUB_CLIENT_ID`     |          | Adds “Continue with GitHub”; callback `<URL>/api/auth/callback/github`   |
+| `GITHUB_CLIENT_SECRET` |          |                                                                          |
+| `PORT`, `DATA_DIR`     |          | Defaults `3000` and `/app/data`                                          |
 
 **Coolify, Dokploy, CapRover and similar:** point a new resource at the repository and pick the
-*Dockerfile* build pack. Set the port to **3000** and the health check to `/healthz`.
+*Dockerfile* build pack. Set the port to **3000**, the health check to `/healthz`, add the variables
+above and a persistent storage mount at `/app/data`.
+
+**Limits.** Browser graphs have no limits. Cloud graphs default to 5 per user, at most 1000 lines and
+256 KB each, and 120 saves a minute. On top of that there is a server-wide cap of 2000 graphs and
+200 MB for regular users. When it's reached, people get a friendly “server is full” message and keep
+working in the browser. Admins have no limits and don't count toward the caps. Change any of these in
+the admin panel, and raise or lower the limit for one person.
 
 ### Any static host
 
@@ -84,8 +110,9 @@ npm ci
 npm run build      # → dist/
 ```
 
-Upload `dist/` anywhere that serves files. The host needs one extra setting: any unknown path
-(`/g/<id>`, `/docs/…`) must return `index.html`.
+Upload `dist/` anywhere that serves files. Everything except accounts and cloud graphs works this
+way. The host needs one extra setting: any unknown path (`/g/<id>`, `/docs/…`) must return
+`index.html`.
 
 <details>
 <summary>nginx</summary>
@@ -130,11 +157,14 @@ Requires Node 24+.
 
 ```sh
 npm install
-npm run dev        # Vite dev server
-npm test           # vitest: math, language, docs examples
+npm run dev        # Vite (:5173) + API server (:3000, data in ./data), /api proxied
+npm test           # vitest: math, language, docs examples, API and limits
 npm run build      # type-check + production build
 npm start          # serve dist/ with the production server (port 3000)
 ```
+
+In development, settings come from the environment (see `.env.example`). Without them, a dev secret
+is used and the database goes to `./data/vec.db`.
 
 | Path             | What lives there                                                          |
 | ---------------- | ------------------------------------------------------------------------- |
@@ -144,9 +174,10 @@ npm start          # serve dist/ with the production server (port 3000)
 | `src/state`      | zustand store, groups, IndexedDB persistence, share links, router         |
 | `src/components` | Sidebar, rows, matrix editor, menus (shadcn/ui on Base UI)                |
 | `src/docs`       | Documentation pages and live examples                                     |
-| `server`         | Hono server for production (static files today; API later)                |
+| `server`         | Hono server: Better Auth, cloud graphs API, limits, admin, static files   |
 
-Stack: React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, three.js, zustand, Hono.
+Stack: React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, three.js, zustand, Hono, Better Auth,
+SQLite (`node:sqlite`).
 
 ## License
 

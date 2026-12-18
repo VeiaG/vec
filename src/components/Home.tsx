@@ -2,22 +2,22 @@
 // plus "new", import/export and examples to start from.
 
 import { memo, useEffect, useMemo, useState } from 'react'
-import { useTheme } from 'next-themes'
 import {
   ArrowUpRight,
+  Cloud,
+  CloudUpload,
   Copy,
   Download,
   ExternalLink,
   FilePlus2,
-  GraduationCap,
   HardDrive,
-  Moon,
+  HardDriveDownload,
   MoreHorizontal,
   Pencil,
   Plus,
   Search,
-  Sun,
   Trash2,
+  TriangleAlert,
   Upload,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -32,30 +32,38 @@ import {
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
+import { useCloud } from '@/state/cloud'
 import {
   createGraph,
   duplicateGraph,
   exportAll,
   exportGraph,
+  moveGraph,
   openGraph,
   relativeTime,
   renameGraph,
   useGraphList,
-  type GraphRecord,
+  type GraphEntry,
 } from '@/state/documents'
 import { EXAMPLES, type Example } from '@/state/examples'
 import { deserialize, freeName } from '@/state/persist'
 import { graphPath, isPlainClick } from '@/state/router'
 import { makeLines, type Doc } from '@/state/store'
+import { AppHeader, AppLink } from './AppHeader'
 import { deleteWithUndo, InlineName, NewGraphDialog, useImport } from './graphActions'
 import { GraphThumb } from './GraphThumb'
 
 type Sort = 'recent' | 'name'
+type Filter = 'all' | 'local' | 'cloud'
 
 export function Home() {
-  const list = useGraphList()
+  const local = useGraphList()
+  const cloud = useCloud((s) => s.graphs)
+  const me = useCloud((s) => s.me)
+  const signedIn = useCloud((s) => s.signedIn)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<Sort>('recent')
+  const [filter, setFilter] = useState<Filter>('all')
   const [newOpen, setNewOpen] = useState(false)
   const importer = useImport({ openSingle: false })
 
@@ -63,18 +71,31 @@ export function Home() {
     document.title = 'Vec'
   }, [])
 
+  // Both lists, merged; the cloud part only once it has loaded (or when signed out).
+  const list = useMemo<GraphEntry[] | null>(() => {
+    if (!local || (signedIn && !cloud)) return null
+    const entries: GraphEntry[] = [
+      ...local.map((r) => ({ ...r, where: 'local' as const })),
+      ...(cloud ?? []).map((g) => ({ id: g.id, name: g.name, createdAt: g.createdAt, updatedAt: g.updatedAt, data: g.data, where: 'cloud' as const })),
+    ]
+    return entries.sort((a, b) => b.updatedAt - a.updatedAt)
+  }, [local, cloud, signedIn])
+
   const q = query.trim().toLowerCase()
   const shown = useMemo(() => {
     if (!list) return []
-    const hits = q ? list.filter((r) => r.name.toLowerCase().includes(q) || r.data.l.some((l) => l.t.toLowerCase().includes(q))) : list
+    let hits = filter === 'all' ? list : list.filter((r) => r.where === filter)
+    if (q) hits = hits.filter((r) => r.name.toLowerCase().includes(q) || r.data.l.some((l) => l.t.toLowerCase().includes(q)))
     return sort === 'name' ? [...hits].sort((a, b) => a.name.localeCompare(b.name)) : hits
-  }, [list, q, sort])
+  }, [list, q, sort, filter])
 
   const empty = list !== null && list.length === 0
+  const localCount = local?.length ?? 0
+  const cloudCount = cloud?.length ?? 0
 
   return (
     <div className="min-h-dvh">
-      <HomeHeader />
+      <AppHeader />
 
       <main className="mx-auto max-w-6xl px-5 pt-10 pb-24 sm:px-8">
         {list === null ? null : empty ? (
@@ -84,11 +105,42 @@ export function Home() {
             <div className="mb-6 flex flex-wrap items-end gap-3">
               <div className="mr-auto">
                 <h1 className="text-2xl font-semibold tracking-tight">Your graphs</h1>
-                <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
-                  <HardDrive className="size-3.5" />
-                  {list.length} {list.length === 1 ? 'graph' : 'graphs'} saved in this browser
+                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                  <span className="flex items-center gap-1.5">
+                    <HardDrive className="size-3.5" /> {localCount} in this browser
+                  </span>
+                  {me ? (
+                    <span className="flex items-center gap-1.5">
+                      <Cloud className="size-3.5" /> {cloudCount}
+                      {me.graphLimit !== null ? ` of ${me.graphLimit}` : ''} in the cloud
+                    </span>
+                  ) : signedIn ? null : (
+                    <AppLink to="/login" className="flex items-center gap-1.5 underline-offset-2 hover:text-foreground hover:underline">
+                      <Cloud className="size-3.5" /> Sign in for cloud graphs
+                    </AppLink>
+                  )}
                 </p>
               </div>
+              {me ? (
+                <ToggleGroup
+                  variant="outline"
+                  size="sm"
+                  spacing={0}
+                  value={[filter]}
+                  onValueChange={(v: unknown[]) => v[0] && setFilter(v[0] as Filter)}
+                  className="h-8"
+                >
+                  <ToggleGroupItem value="all" className="h-8 px-2.5 text-xs">
+                    All
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="local" className="h-8 px-2.5 text-xs" aria-label="This browser">
+                    <HardDrive /> Browser
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="cloud" className="h-8 px-2.5 text-xs" aria-label="Cloud">
+                    <Cloud /> Cloud
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              ) : null}
               <div className="relative w-full sm:w-60">
                 <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search names and definitions" className="pl-8" />
@@ -131,12 +183,19 @@ export function Home() {
               </Button>
             </div>
 
+            {me?.serverFull ? (
+              <p className="mb-4 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm">
+                <TriangleAlert className="size-4 shrink-0 text-amber-500" /> {me.serverFull}
+              </p>
+            ) : null}
             {shown.length === 0 ? (
-              <p className="rounded-xl border border-dashed py-16 text-center text-sm text-muted-foreground">Nothing matches “{query}”.</p>
+              <p className="rounded-xl border border-dashed py-16 text-center text-sm text-muted-foreground">
+                {q ? `Nothing matches “${query}”.` : filter === 'cloud' ? 'No cloud graphs yet — move one here from its ⋯ menu.' : 'Nothing here yet.'}
+              </p>
             ) : (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {shown.map((r) => (
-                  <GraphCard key={r.id} rec={r} />
+                  <GraphCard key={r.id} rec={r} canCloud={!!me} />
                 ))}
               </div>
             )}
@@ -149,34 +208,6 @@ export function Home() {
       {importer.input}
       <NewGraphDialog open={newOpen} onOpenChange={setNewOpen} />
     </div>
-  )
-}
-
-function HomeHeader() {
-  return (
-    <header className="sticky top-0 z-20 h-14 border-b bg-background/85 backdrop-blur">
-      <div className="mx-auto flex h-full max-w-6xl items-center gap-2 px-5 sm:px-8">
-        <a href="/" className="flex items-center gap-2 font-semibold tracking-tight">
-          <img src="/favicon.svg" alt="" className="size-6" />
-          Vec
-        </a>
-        <span className="ml-auto" />
-        <a href="/docs" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-          <GraduationCap /> Docs
-        </a>
-        <ThemeButton />
-      </div>
-    </header>
-  )
-}
-
-function ThemeButton() {
-  const { resolvedTheme, setTheme } = useTheme()
-  const dark = resolvedTheme === 'dark'
-  return (
-    <Button variant="ghost" size="icon-sm" aria-label={dark ? 'Light theme' : 'Dark theme'} onClick={() => setTheme(dark ? 'light' : 'dark')}>
-      {dark ? <Sun /> : <Moon />}
-    </Button>
   )
 }
 
@@ -235,8 +266,17 @@ function Examples({ className }: { className?: string }) {
   )
 }
 
-const GraphCard = memo(function GraphCard({ rec }: { rec: GraphRecord }) {
+const GraphCard = memo(function GraphCard({ rec, canCloud }: { rec: GraphEntry; canCloud: boolean }) {
   const [renaming, setRenaming] = useState(false)
+  const cloud = rec.where === 'cloud'
+  const move = async () => {
+    try {
+      await moveGraph(rec.id, cloud ? 'local' : 'cloud')
+      toast.success(cloud ? `“${rec.name}” is now in this browser` : `“${rec.name}” is now in the cloud`)
+    } catch (err) {
+      toast.error((err as Error).message)
+    }
+  }
   // Re-evaluated only when this graph changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const doc = useMemo(() => deserialize(rec.data), [rec.id, rec.updatedAt])
@@ -257,6 +297,13 @@ const GraphCard = memo(function GraphCard({ rec }: { rec: GraphRecord }) {
       >
         {doc ? <GraphThumb doc={doc} className="min-h-0" /> : null}
       </a>
+      <span
+        className="pointer-events-none absolute top-2 left-2 flex items-center gap-1 rounded-md border bg-background/85 px-1.5 py-0.5 text-[11px] text-muted-foreground backdrop-blur"
+        title={cloud ? 'Saved in your account' : 'Saved in this browser'}
+      >
+        {cloud ? <Cloud className="size-3" /> : <HardDrive className="size-3" />}
+        {cloud ? 'Cloud' : 'Browser'}
+      </span>
       <div className="flex items-center gap-2 py-2 pr-1.5 pl-3">
         <div className="min-w-0 flex-1">
           {renaming ? (
@@ -303,8 +350,12 @@ const GraphCard = memo(function GraphCard({ rec }: { rec: GraphRecord }) {
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={async () => {
-                await duplicateGraph(rec.id, false)
-                toast.success(`Duplicated “${rec.name}”`)
+                try {
+                  await duplicateGraph(rec.id, false)
+                  toast.success(`Duplicated “${rec.name}”`)
+                } catch (err) {
+                  toast.error((err as Error).message)
+                }
               }}
             >
               <Copy /> Duplicate
@@ -312,6 +363,15 @@ const GraphCard = memo(function GraphCard({ rec }: { rec: GraphRecord }) {
             <DropdownMenuItem onClick={() => exportGraph(rec.id)}>
               <Download /> Export to file
             </DropdownMenuItem>
+            {cloud ? (
+              <DropdownMenuItem onClick={move}>
+                <HardDriveDownload /> Move to this browser
+              </DropdownMenuItem>
+            ) : canCloud ? (
+              <DropdownMenuItem onClick={move}>
+                <CloudUpload /> Move to cloud
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onClick={() => deleteWithUndo(rec.id)}>
               <Trash2 /> Delete
