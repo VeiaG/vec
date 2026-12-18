@@ -10,7 +10,8 @@ import { onGraphChange } from '../server/graphs.ts'
 
 type App = Awaited<ReturnType<typeof createApp>>['app']
 let app: App
-const cfg = { ...loadConfig({ NODE_ENV: 'test' }), baseUrl: 'http://localhost:4000', distDir: undefined }
+// A named admin, so the test user (the first account) stays a regular user with limits.
+const cfg = { ...loadConfig({ NODE_ENV: 'test' }), baseUrl: 'http://localhost:4000', distDir: undefined, adminEmails: ['owner@vec.test'] }
 const BASE = cfg.baseUrl
 const REDIRECT = 'http://127.0.0.1:33418/callback'
 
