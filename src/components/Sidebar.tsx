@@ -1,7 +1,7 @@
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { restrictToVerticalAxis } from './dndModifiers'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { CircleHelp, Link2, Moon, Plus, Sun } from 'lucide-react'
+import { ChevronDown, CircleHelp, Grid3x3, Link2, Moon, Plus, Sun } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -9,7 +9,17 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { DocResult } from '@/lang/evaluate'
 import { shareUrl } from '@/state/persist'
-import { useStore } from '@/state/store'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { identityCells, serializeMatrix } from '@/lang/matrixText'
+import { uniqueName, useStore } from '@/state/store'
+import { focusMatrix } from './MatrixEditor'
 import { GraphMenu } from './GraphMenu'
 import { LineRow } from './LineRow'
 
@@ -75,13 +85,16 @@ export function Sidebar({ result }: { result: DocResult }) {
             ))}
           </SortableContext>
         </DndContext>
-        <button
-          type="button"
-          onClick={() => useStore.getState().insertAfter(null)}
-          className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs text-muted-foreground hover:bg-muted/50"
-        >
-          <Plus className="size-3.5" /> Add line <span className="ml-auto opacity-60">Enter in a line adds one too</span>
-        </button>
+        <div className="flex items-center">
+          <button
+            type="button"
+            onClick={() => useStore.getState().insertAfter(null)}
+            className="flex flex-1 items-center gap-2 px-3 py-2.5 text-left text-xs text-muted-foreground hover:bg-muted/50"
+          >
+            <Plus className="size-3.5" /> Add line <span className="ml-auto opacity-60">Enter in a line adds one too</span>
+          </button>
+          <AddMatrixMenu />
+        </div>
       </div>
     </aside>
   )
@@ -108,3 +121,53 @@ function ThemeButton() {
   )
 }
 
+const MATRIX_SIZES: [number, number][] = [
+  [2, 2],
+  [3, 3],
+  [4, 4],
+  [2, 3],
+  [3, 2],
+  [3, 4],
+]
+
+/** "Matrix ▾": add an identity-like matrix of a chosen size as a table, focused on its first cell. */
+function AddMatrixMenu() {
+  const add = (r: number, c: number) => {
+    const s = useStore.getState()
+    const text = serializeMatrix({ prefix: `${uniqueName(s.lines, 'M')} = `, cells: identityCells(r, c) })
+    const last = s.lines.at(-1)
+    // Reuse a trailing empty line instead of leaving it behind.
+    let id: string
+    if (last && last.text.trim() === '') {
+      s.setText(last.id, text)
+      id = last.id
+    } else id = s.insertAfter(null, text)
+    focusMatrix(id)
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <button
+            type="button"
+            className="flex items-center gap-1.5 border-l px-3 py-2.5 text-xs text-muted-foreground hover:bg-muted/50"
+          />
+        }
+      >
+        <Grid3x3 className="size-3.5" /> Matrix
+        <ChevronDown className="size-3 opacity-60" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-40">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Add matrix</DropdownMenuLabel>
+          {MATRIX_SIZES.map(([r, c]) => (
+            <DropdownMenuItem key={`${r}x${c}`} onClick={() => add(r, c)}>
+              {r}×{c}
+              <span className="ml-auto text-xs text-muted-foreground">{r === c ? 'identity' : ''}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

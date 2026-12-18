@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Axis3d, Copy, Eye, EyeOff, Palette, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Axis3d, Copy, Eye, EyeOff, Grid3x3, Palette, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   ContextMenuCheckboxItem,
   ContextMenuGroup,
@@ -11,6 +11,7 @@ import {
   ContextMenuSubTrigger,
 } from '@/components/ui/context-menu'
 import type { LineResult } from '@/lang/evaluate'
+import { matrixCells, matrixLiteral } from '@/lang/matrixText'
 import { spaceDim } from '@/lang/values'
 import { useStore } from '@/state/store'
 import { ColorPicker } from './ColorPicker'
@@ -60,6 +61,15 @@ export function LineMenuItems({ id, result, fromViewport }: Props) {
           </ContextMenuItem>
         </>
       )}
+      {value?.kind === 'matrix' && !matrixCells(line.text) ? (
+        // e.g. `R = rotZ(a)` → `R = [[0.866, -0.5, 0], …]` — the formula is replaced by its current numbers.
+        <ContextMenuItem
+          title="Replaces the formula with its current values"
+          onClick={() => s.setText(id, `${result?.name ? `${result.name} = ` : ''}${matrixLiteral(value.m)}`)}
+        >
+          <Grid3x3 /> Convert to table of values
+        </ContextMenuItem>
+      ) : null}
 
       {drawable ? (
         <>

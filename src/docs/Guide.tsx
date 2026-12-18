@@ -115,6 +115,14 @@ export function Syntax() {
         need to be square (a 3×4 matrix is fine).
       </P>
       <LiveExample example={EX.literals} />
+      <P>
+        You don't have to type the brackets. In the playground, <em>Matrix ▾</em> next to <em>Add line</em> adds a matrix of a chosen
+        size, and any line that is a matrix literal gets a table under it: edit the cells (<Kbd>Tab</Kbd>, <Kbd>Enter</Kbd> and the
+        arrow keys move between them), add or remove rows and columns with the small <em>+ / −</em> buttons, and the line text
+        follows — and vice versa. Cells may hold expressions like <C>cos(t)</C>; their current value is shown underneath. For a
+        computed matrix such as <C>rotZ(45)</C>, right-click → <em>Convert to table of values</em> replaces the formula with its
+        numbers.
+      </P>
 
       <H3 id="components">Components .x .y .z .w</H3>
       <P>

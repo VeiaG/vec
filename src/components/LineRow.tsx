@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { Axis3d, Check, GripVertical, Plus, X } from 'lucide-react'
@@ -6,11 +6,13 @@ import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { LineResult } from '@/lang/evaluate'
+import { matrixCells } from '@/lang/matrixText'
 import { spaceDim } from '@/lang/values'
 import { useStore, type Line } from '@/state/store'
 import { cn } from '@/lib/utils'
 import { ColorPicker } from './ColorPicker'
 import { LineMenuItems } from './LineMenu'
+import { focusMatrix, MatrixEditor } from './MatrixEditor'
 import { SliderRow } from './SliderRow'
 import { ValueView } from './ValueView'
 
@@ -29,6 +31,11 @@ export function LineRow({ line, index, result, isLast }: Props) {
   const focusId = useStore((s) => s.focusId)
   const focusCaret = useStore((s) => s.focusCaret)
   const { setText, insertAfter, remove, patch, focus } = useStore.getState()
+
+  // A matrix literal gets a table editor; it stays up while being edited even if the text is mid-typo.
+  const isLiteral = useMemo(() => matrixCells(line.text) !== null, [line.text])
+  const [gridActive, setGridActive] = useState(false)
+  const showGrid = isLiteral || gridActive
 
   // Grab focus when the store asks for it (after Enter / Backspace / arrows).
   useEffect(() => {
@@ -51,10 +58,20 @@ export function LineRow({ line, index, result, isLast }: Props) {
     } else if (e.key === 'ArrowUp' && index > 0) {
       e.preventDefault()
       focus(lines[index - 1].id)
+    } else if (e.key === 'ArrowDown' && showGrid) {
+      e.preventDefault()
+      focusMatrix(line.id)
     } else if (e.key === 'ArrowDown' && index < lines.length - 1) {
       e.preventDefault()
       focus(lines[index + 1].id)
     }
+  }
+
+  /** Arrow keys leaving the table: up to this line's text, down to the next line. */
+  const exitGrid = (dir: 'up' | 'down') => {
+    const lines = useStore.getState().lines
+    if (dir === 'up') focus(line.id, 'end')
+    else if (index < lines.length - 1) focus(lines[index + 1].id)
   }
 
   const value = result?.value
@@ -132,10 +149,20 @@ export function LineRow({ line, index, result, isLast }: Props) {
             <div className="mt-0.5 font-mono text-xs text-muted-foreground">
               {`function · call it like ${result.name}(${result.fn.params.join(', ')})`}
             </div>
-          ) : value && !result?.isSlider ? (
+          ) : value && !result?.isSlider && !showGrid ? (
             <div className="mt-0.5">
               <ValueView value={value} />
             </div>
+          ) : null}
+          {showGrid ? (
+            <MatrixEditor
+              lineId={line.id}
+              text={line.text}
+              values={value?.kind === 'matrix' ? value.m : undefined}
+              onChange={(t) => setText(line.id, t)}
+              onActiveChange={setGridActive}
+              onExit={exitGrid}
+            />
           ) : null}
           {result?.isSlider && value?.kind === 'scalar' && result.name ? (
             <SliderRow line={line} name={result.name} value={value.v} />
