@@ -10,12 +10,68 @@ export class ParseError extends Error {
 
 // ───────────────────────── tokens ─────────────────────────
 
-export type TokenType = 'num' | 'ident' | 'op' | 'eof'
+export type TokenType = 'num' | 'ident' | 'op' | 'str' | 'template' | 'eof'
+/** A piece of a template string: literal text, or the source of a `${…}` expression and where it starts. */
+export type TemplatePart = string | { src: string; pos: number }
 export interface Token {
   type: TokenType
   text: string
   pos: number
   value?: number
+  /** 'str': the decoded text. */
+  str?: string
+  /** 'template': literal and `${…}` parts in order. */
+  parts?: TemplatePart[]
+}
+
+const ESCAPES: Record<string, string> = { n: '\n', t: '\t' }
+
+/**
+ * Read a quoted string starting at src[start] (the quote). `"…"` is plain text;
+ * in backticks `${expr}` embeds an expression. Backslash escapes the next character.
+ */
+function readString(src: string, start: number): { end: number; parts: TemplatePart[] } {
+  const quote = src[start]
+  const parts: TemplatePart[] = []
+  let text = ''
+  let i = start + 1
+  while (i < src.length) {
+    const c = src[i]
+    if (c === '\\' && i + 1 < src.length) {
+      text += ESCAPES[src[i + 1]] ?? src[i + 1]
+      i += 2
+      continue
+    }
+    if (c === quote) {
+      if (text || parts.length === 0) parts.push(text)
+      return { end: i + 1, parts }
+    }
+    if (quote === '`' && c === '$' && src[i + 1] === '{') {
+      // Find the matching '}' (nested braces and strings inside are skipped over).
+      let depth = 1
+      let j = i + 2
+      while (j < src.length && depth > 0) {
+        const d = src[j]
+        if (d === '"' || d === '`') j = readString(src, j).end
+        else {
+          if (d === '{') depth++
+          else if (d === '}') depth--
+          j++
+        }
+      }
+      if (depth > 0) throw new ParseError("'${' is missing its '}'", i)
+      if (text) parts.push(text)
+      text = ''
+      const code = src.slice(i + 2, j - 1)
+      if (!code.trim()) throw new ParseError("empty '${}'", i)
+      parts.push({ src: code, pos: i + 2 })
+      i = j
+      continue
+    }
+    text += c
+    i++
+  }
+  throw new ParseError(`text is missing its closing ${quote}`, start)
 }
 
 const OPS = new Set(['+', '-', '*', '/', '^', '(', ')', '[', ']', ',', '=', '.'])
@@ -48,6 +104,15 @@ export function tokenize(src: string): Token[] {
       i = j
       continue
     }
+    if (c === '"' || c === '`') {
+      const { end, parts } = readString(src, i)
+      const text = src.slice(i, end)
+      if (c === '"' || parts.every((p) => typeof p === 'string')) {
+        out.push({ type: 'str', text, pos: i, str: parts.join('') })
+      } else out.push({ type: 'template', text, pos: i, parts })
+      i = end
+      continue
+    }
     const op = OP_ALIASES[c] ?? c
     if (OPS.has(op)) {
       out.push({ type: 'op', text: op, pos: i })
@@ -71,6 +136,9 @@ export type Node =
   | { type: 'tuple'; items: Node[]; pos: number }
   | { type: 'matrix'; rows: Node[][]; pos: number }
   | { type: 'member'; object: Node; prop: string; pos: number }
+  | { type: 'str'; value: string; pos: number }
+  /** `text ${expr} text` — parts are literal text or expressions. */
+  | { type: 'template'; parts: (string | Node)[]; pos: number }
 
 // Binding powers: higher binds tighter.
 const INFIX_BP: Record<string, [number, number]> = {
@@ -141,6 +209,11 @@ class Parser {
   prefix(): Node {
     const t = this.next()
     if (t.type === 'num') return { type: 'num', value: t.value!, pos: t.pos }
+    if (t.type === 'str') return { type: 'str', value: t.str!, pos: t.pos }
+    if (t.type === 'template') {
+      const parts = t.parts!.map((p) => (typeof p === 'string' ? p : parseEmbedded(p.src, p.pos)))
+      return { type: 'template', parts, pos: t.pos }
+    }
     if (t.type === 'ident') {
       if (this.isOp('(')) {
         this.next()
@@ -202,6 +275,16 @@ class Parser {
 function describe(t: Token): string {
   if (t.type === 'eof') return 'end of input'
   return `'${t.text}'`
+}
+
+/** Parse the expression inside `${…}`; error positions point into the whole line. */
+function parseEmbedded(src: string, offset: number): Node {
+  const toks = tokenize(src).map((t) => ({ ...t, pos: t.pos + offset }))
+  const p = new Parser(toks)
+  const e = p.expr()
+  const rest = p.peek()
+  if (rest.type !== 'eof') throw new ParseError(`unexpected ${describe(rest)} inside \${…}`, rest.pos)
+  return e
 }
 
 export interface ParsedLine {
@@ -292,6 +375,9 @@ export function calledNames(n: Node, out = new Set<string>()): Set<string> {
     case 'member':
       calledNames(n.object, out)
       break
+    case 'template':
+      n.parts.forEach((p) => typeof p !== 'string' && calledNames(p, out))
+      break
   }
   return out
 }
@@ -320,6 +406,9 @@ export function freeNames(n: Node, out = new Set<string>()): Set<string> {
       break
     case 'member':
       freeNames(n.object, out)
+      break
+    case 'template':
+      n.parts.forEach((p) => typeof p !== 'string' && freeNames(p, out))
       break
   }
   return out

@@ -3,6 +3,7 @@
 
 import { MathError } from '@/math'
 import { BUILTINS, callBuiltin, CONSTANTS, type Ctx } from './builtins'
+import { toText } from './format'
 import { binary, unaryMinus } from './ops'
 import { calledNames, freeNames, parseLine, ParseError, type Node } from './parser'
 import { EvalError, numbersOf, scalar, typeName, vector, type Value } from './values'
@@ -109,6 +110,10 @@ export function evalNode(n: Node, env: Map<string, Value>, ctx: Ctx, fns: Map<st
       })
       return { kind: 'matrix', m: rows }
     }
+    case 'str':
+      return { kind: 'text', s: n.value }
+    case 'template':
+      return { kind: 'text', s: n.parts.map((p) => (typeof p === 'string' ? p : toText(ev(p)))).join('') }
     case 'member': {
       const o = ev(n.object)
       const idx = COMPONENTS[n.prop]

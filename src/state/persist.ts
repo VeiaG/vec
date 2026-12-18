@@ -141,11 +141,24 @@ export function showRecord(rec: DocRecord<SDoc>) {
 }
 
 /**
+ * URL hash formats:
+ *   #<id>           the graph open in this tab (kept short; lets a reload reopen it)
+ *   #s=<data>       a share link: the whole graph, compressed
+ *   #<id>.<data>    older address-bar format, and #<data> older share links — still read
+ */
+function parseHash(hash: string): { id?: string; data?: string } {
+  if (hash.startsWith('s=')) return { data: hash.slice(2) }
+  const dot = hash.indexOf('.')
+  if (dot > 0) return { id: hash.slice(0, dot), data: hash.slice(dot + 1) }
+  if (/^l[0-9a-z]{4,16}$/.test(hash)) return { id: hash }
+  return { data: hash }
+}
+
+/**
  * Pick the graph to open at startup:
- * a link to one of our own graphs (`#<id>.<data>`) opens that graph as stored;
- * any other link (`#<data>`, or an id we don't have) is imported as a new graph;
- * otherwise the last open graph, else the most recent, else a fresh one.
- * Also migrates the pre-IndexedDB single document.
+ * the id in the hash if it is one of our graphs; else shared data in the hash,
+ * imported as a new graph; otherwise the last open graph, else the most recent,
+ * else a fresh one. Also migrates the pre-IndexedDB single document.
  */
 export async function loadInitial(): Promise<void> {
   const records = await listRecords<SDoc>()
@@ -156,7 +169,8 @@ export async function loadInitial(): Promise<void> {
     // First run with IndexedDB: adopt the old single document. An old-style hash
     // (no id) is that same document, possibly newer, so prefer it and don't import it twice.
     let data: SDoc | null = null
-    if (hash && !hash.includes('.')) data = await decodeHash(hash)
+    const link = parseHash(hash)
+    if (link.data && !link.id) data = await decodeHash(link.data)
     if (!data) {
       try {
         const legacy = JSON.parse(localStorage.getItem(LEGACY_KEY) ?? 'null') as SDoc | null
@@ -177,14 +191,13 @@ export async function loadInitial(): Promise<void> {
   const current = records.find((r) => r.id === currentId) ?? records[0]
 
   if (hash) {
-    const dot = hash.indexOf('.')
-    const id = dot > 0 ? hash.slice(0, dot) : null
-    const own = id ? records.find((r) => r.id === id) : undefined
+    const link = parseHash(hash)
+    const own = link.id ? records.find((r) => r.id === link.id) : undefined
     if (own) {
       showRecord(own)
       return
     }
-    const shared = await decodeHash(dot > 0 ? hash.slice(dot + 1) : hash)
+    const shared = link.data ? await decodeHash(link.data) : null
     if (shared) {
       const rec = newRecord(await freeName('Shared graph'), shared)
       await putRecord(rec)
@@ -219,12 +232,13 @@ async function saveCurrent() {
   useStore.setState((st) => ({ listVersion: st.listVersion + 1 }))
 }
 
-/** `#<graph id>.<compressed graph>` — the id lets a reload reopen the same graph. */
-async function updateHash() {
-  history.replaceState(null, '', `#${useStore.getState().docId}.${await encodeDoc(getDoc())}`)
+/** The address bar shows just `#<graph id>`; the content goes into a link only on Share. */
+function updateHash() {
+  const id = useStore.getState().docId
+  if (id && location.hash !== `#${id}`) history.replaceState(null, '', `#${id}`)
 }
 
-/** Debounced save to IndexedDB + URL hash whenever the open graph changes. */
+/** Debounced save to IndexedDB whenever the open graph changes. */
 export function startAutosave(): () => void {
   updateHash()
   // Best effort: write pending edits when the tab goes away.
@@ -238,16 +252,13 @@ export function startAutosave(): () => void {
     const changed =
       s.lines !== prev.lines || s.angle !== prev.angle || s.view !== prev.view || s.projection !== prev.projection || s.docName !== prev.docName
     if (!changed) return
-    pending = async () => {
-      await saveCurrent()
-      await updateHash()
-    }
+    pending = saveCurrent
     clearTimeout(timer)
     timer = window.setTimeout(() => void flushSave(), 300)
   })
 }
 
+/** A link carrying the whole open graph; opening it imports a copy. The address bar is left alone. */
 export async function shareUrl(): Promise<string> {
-  await updateHash()
-  return location.href
+  return `${location.origin}${location.pathname}#s=${await encodeDoc(getDoc())}`
 }

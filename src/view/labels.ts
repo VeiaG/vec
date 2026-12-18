@@ -6,6 +6,8 @@ export interface LabelOpts {
   className?: string
   /** Anchor: 'left' places the text to the right of (x, y); 'center' centers it. */
   align?: 'left' | 'center' | 'right'
+  /** Keep line breaks (`\n`) in the text. */
+  multiline?: boolean
 }
 
 export class LabelLayer {
@@ -39,6 +41,7 @@ export class LabelLayer {
     const cls = opts.className ?? 'vp-label'
     if (d.className !== cls) d.className = cls
     d.style.color = opts.color ?? ''
+    d.style.whiteSpace = opts.multiline ? 'pre' : 'nowrap'
     const shift = opts.align === 'center' ? '-50%' : opts.align === 'right' ? '-100%' : '0'
     d.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(${shift}, -50%)`
     d.style.display = ''

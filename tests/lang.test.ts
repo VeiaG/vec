@@ -235,3 +235,45 @@ describe('user functions', () => {
     expect(err(['f(x) = x +', 'f(1)'])).toMatch(/depends on 'f', which has an error/)
   })
 })
+
+describe('text and labels', () => {
+  const text = (src: string[], i = src.length - 1) => {
+    const v = val(src, i)
+    if (v.kind !== 'text' && v.kind !== 'label') throw new Error(`not text: ${v.kind}`)
+    return v.s
+  }
+  const err = (src: string[]) => run(src).at(-1)!.error ?? ''
+
+  it('quoted text, with escapes', () => {
+    expect(text(['"hello"'])).toBe('hello')
+    expect(text(['"say \\"hi\\"\\nbye"'])).toBe('say "hi"\nbye')
+  })
+  it('+ joins text with anything, numbers rounded like everywhere', () => {
+    expect(text(['v = (3, 4)', '"|v| = " + length(v)'])).toBe('|v| = 5')
+    expect(text(['"P is " + point(1, 2.34567)'])).toBe('P is (1, 2.346)')
+    expect(text(['1 + "x"'])).toBe('1x')
+  })
+  it('templates embed expressions', () => {
+    expect(text(['a = 30', '`sin ${a}° = ${sin(a)}`'])).toBe('sin 30° = 0.5')
+    expect(text(['`${"nested"} ${`x${1 + 1}`}`'])).toBe('nested x2')
+    expect(text(['`plain`'])).toBe('plain')
+  })
+  it('template expressions are dependencies', () => {
+    const r = run(['t = `k = ${k}`'])[0]
+    expect(r.missing).toEqual(['k'])
+  })
+  it('label places text at a point', () => {
+    const v = val(['v = (1, 2)', 'label(point(1, 2), `v = ${v}`)'])
+    expect(v).toEqual({ kind: 'label', at: [1, 2], s: 'v = (1, 2)' })
+  })
+  it('text works inside user functions', () => {
+    expect(text(['tag(P, s) = label(P, s + "!")', 'tag((0, 0, 1), "top")'])).toBe('top!')
+  })
+  it('errors', () => {
+    expect(err(['"a" - 1'])).toMatch(/doesn't work on text/)
+    expect(err(['"open'])).toMatch(/closing "/)
+    expect(err(['`x ${1 +`'])).toMatch(/missing its '}'|syntax error/)
+    expect(err(['`x ${}`'])).toMatch(/empty/)
+    expect(err(['label((1, 2, 3, 4), "x")'])).toMatch(/2D or 3D|label/)
+  })
+})

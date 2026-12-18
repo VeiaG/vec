@@ -13,6 +13,10 @@ export type Value =
   | { kind: 'segment'; a: number[]; b: number[] }
   /** A well-defined "no result", e.g. a segment that misses a plane. */
   | { kind: 'none'; reason: string }
+  /** Text, from "…" or `…${expr}…`. */
+  | { kind: 'text'; s: string }
+  /** Text drawn at a position in space: label(P, "…"). */
+  | { kind: 'label'; at: number[]; s: string }
 
 export type Kind = Value['kind']
 
@@ -42,6 +46,10 @@ export function typeName(v: Value): string {
       return 'a segment'
     case 'none':
       return 'nothing'
+    case 'text':
+      return 'text'
+    case 'label':
+      return 'a label'
   }
 }
 
@@ -57,6 +65,8 @@ export function spaceDim(v: Value): number {
       return v.n.length
     case 'segment':
       return v.a.length
+    case 'label':
+      return v.at.length
     case 'matrix': {
       const r = v.m.length
       const c = v.m[0].length
@@ -85,7 +95,10 @@ export function numbersOf(v: Value): number[] {
       return [...v.n, v.d]
     case 'segment':
       return [...v.a, ...v.b]
+    case 'label':
+      return v.at
     case 'none':
+    case 'text':
       return []
   }
 }

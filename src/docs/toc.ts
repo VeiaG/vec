@@ -34,6 +34,7 @@ const GUIDE: TocEntry[] = [
   s('literals', 'Vectors and matrices'),
   s('components', 'Components .x .y .z .w'),
   s('constants', 'Constants'),
+  s('text', 'Text and labels'),
   s('types', 'Types', 1),
   s('affine', 'Points and vectors'),
   s('arrows', 'Arrows and segments'),

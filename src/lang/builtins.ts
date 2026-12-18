@@ -2,6 +2,7 @@
 
 import * as M from '@/math'
 import { applyMatrix } from './ops'
+import { toText } from './format'
 import { EvalError, matrix, point, scalar, typeName, vector, type Value } from './values'
 
 export type AngleMode = 'deg' | 'rad'
@@ -70,6 +71,16 @@ export const BUILTINS: Record<string, Builtin> = {
       const c = spread(a, 'point')
       dims23(c, 'point')
       return point(c)
+    },
+  },
+  label: {
+    sig: 'label(P, text)',
+    doc: 'Text drawn at a point (without a dot). Build the text with + or a template: `|v| = ${length(v)}`.',
+    arity: [2],
+    fn: (a) => {
+      const at = comps(a[0], 'label', 0)
+      dims23(at, 'label')
+      return { kind: 'label', at, s: toText(a[1]) }
     },
   },
   vec: {

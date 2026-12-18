@@ -53,7 +53,7 @@ async function openInPlayground(texts: string[], names: (string | undefined)[], 
   })
   const hash = await encodeDoc({ lines, angle, view: 'auto', projection: 'persp' })
   const url = new URL(import.meta.env.BASE_URL, location.href)
-  url.hash = hash
+  url.hash = `s=${hash}`
   if (tab) {
     tab.opener = null
     tab.location.href = url.href

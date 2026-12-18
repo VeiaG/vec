@@ -37,5 +37,25 @@ export function formatValue(v: Value): string {
       return `${fmtVec(v.a)} → ${fmtVec(v.b)}`
     case 'none':
       return `none — ${v.reason}`
+    case 'text':
+      return JSON.stringify(v.s)
+    case 'label':
+      return `${JSON.stringify(v.s)} at ${fmtVec(v.at)}`
+  }
+}
+
+/** A value spliced into text ("…" + v, `…${v}…`): numbers and coordinates as shown everywhere, text as is. */
+export function toText(v: Value): string {
+  switch (v.kind) {
+    case 'text':
+    case 'label':
+      return v.s
+    case 'vector':
+    case 'point':
+      return fmtVec(v.c)
+    case 'arrow':
+      return fmtVec(v.v)
+    default:
+      return formatValue(v)
   }
 }

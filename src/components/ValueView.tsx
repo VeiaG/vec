@@ -21,6 +21,10 @@ export function ValueView({ value }: { value: Value }) {
         return `${fmtVec(value.a)} → ${fmtVec(value.b)}`
       case 'none':
         return `no value — ${value.reason}`
+      case 'text':
+        return `“${value.s}”`
+      case 'label':
+        return `“${value.s}” at ${fmtVec(value.at)}`
     }
   })()
   return (

@@ -55,6 +55,18 @@ export const EX = {
   constants: {
     lines: ['pi', 'e', 'r = 2', 'area = pi * r^2', 'tau = 2pi'],
   },
+  text: {
+    lines: [
+      'k = 1.5',
+      'v = (2, 1)',
+      'u = k * v',
+      's = "plain text"',
+      '"u = " + u',
+      '`|u| = ${length(u)}`',
+      'label(point(u) + (0, 0.6), `u = ${k}·v`)',
+      'arrow(point(0, 0), u)',
+    ],
+  },
   affine: {
     lines: [
       'A = point(1, 1)',

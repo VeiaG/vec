@@ -38,7 +38,7 @@ type Prim =
   | { t: 'seg'; a: V3; b: V3; color: string; faint?: boolean }
   | { t: 'poly'; pts: V3[]; color: string }
   | { t: 'line2'; p: V3; d: V3; color: string }
-  | { t: 'label'; p: V3; text: string; color: string }
+  | { t: 'label'; p: V3; text: string; color: string; centered?: boolean }
 
 /** Is this a 3D scene? Mirrors the app's Auto mode (any 3D object → 3D). */
 function sceneDim(items: PreviewItem[]): 2 | 3 {
@@ -49,6 +49,7 @@ function sceneDim(items: PreviewItem[]): 2 | 3 {
     else if (v.kind === 'segment' && v.a.length === 3) return 3
     else if (v.kind === 'plane' && v.n.length === 3) return 3
     else if (v.kind === 'matrix' && v.m.length >= 3) return 3
+    else if (v.kind === 'label' && v.at.length === 3) return 3
   }
   return 2
 }
@@ -85,6 +86,9 @@ function buildPrims(items: PreviewItem[]): Prim[] {
         if (name) prims.push({ t: 'label', p: mulS(add(a, b), 0.5), text: name, color })
         break
       }
+      case 'label':
+        prims.push({ t: 'label', p: v3(v.at), text: v.s, color, centered: true })
+        break
       case 'plane':
         if (v.n.length === 2) {
           // n·X + d = 0 → closest point to the origin, running perpendicular to n.
@@ -328,12 +332,22 @@ function draw(canvas: HTMLCanvasElement, prims: Prim[], dim: 2 | 3, cam: { az: n
         }
         case 'label': {
           const [x, y] = S(p.p)
-          g.font = '600 12px "Geist Mono Variable", monospace'
+          // Names sit beside their object; label(P, "…") text is centred on P (one canvas line per \n).
+          g.font = p.centered ? '500 12px "Geist Variable", sans-serif' : '600 12px "Geist Mono Variable", monospace'
+          g.textAlign = p.centered ? 'center' : 'left'
+          g.textBaseline = p.centered ? 'middle' : 'alphabetic'
           g.lineWidth = 3
           g.strokeStyle = bg
-          g.strokeText(p.text, x + 6, y - 6)
           g.fillStyle = p.color
-          g.fillText(p.text, x + 6, y - 6)
+          const rows = p.text.split('\n')
+          rows.forEach((row, k) => {
+            const ty = p.centered ? y + (k - (rows.length - 1) / 2) * 15 : y - 6 + k * 15
+            const tx = p.centered ? x : x + 6
+            g.strokeText(row, tx, ty)
+            g.fillText(row, tx, ty)
+          })
+          g.textAlign = 'left'
+          g.textBaseline = 'alphabetic'
           break
         }
       }

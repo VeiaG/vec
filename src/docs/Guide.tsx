@@ -156,6 +156,19 @@ export function Syntax() {
         <C>pi</C> (or <C>π</C>) and <C>e</C> are built in. You may define your own <C>e</C>; your definition then wins.
       </P>
       <LiveExample example={EX.constants} />
+
+      <H3 id="text">Text and labels</H3>
+      <P>
+        Text goes in double quotes: <C>"hello"</C>. Join it with anything using <C>+</C> — numbers and coordinates are written the
+        way the sidebar shows them, rounded to 3 decimals: <C>"|v| = " + length(v)</C>. Or use a template in backticks, where{' '}
+        <C>{'${…}'}</C> embeds any expression: <C>{'`|v| = ${length(v)}`'}</C>. <C>\n</C> breaks a line, <C>\"</C> is a quote.
+      </P>
+      <P>
+        To put text in the picture, use <C>label(P, text)</C>: it is drawn centred on <C>P</C> in the line's color, without a dot.
+        Because the text is an expression, labels update live as sliders move — handy for annotating a construction or a picture
+        generated from code.
+      </P>
+      <LiveExample example={EX.text} />
     </section>
   )
 }
@@ -411,7 +424,8 @@ export function Viewport() {
       <P>
         The share button in the sidebar header copies a link that contains the whole document, compressed into the part after{' '}
         <C>#</C>. Nothing is uploaded anywhere: whoever opens the link gets the document as a new copy. The <em>Open in playground</em>{' '}
-        buttons on this page use the same kind of link.
+        buttons on this page use the same kind of link. The address bar itself only holds a short id of the graph you have open, so
+        a reload brings back the same graph; your graphs are saved in the browser (see the menu under the graph's name).
       </P>
       <Note>
         Opening an example in the playground creates a new document; it does not replace the one you were working on.

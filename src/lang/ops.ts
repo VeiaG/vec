@@ -1,6 +1,7 @@
 // Arithmetic operators between values, with the type rules of the language.
 
 import * as M from '@/math'
+import { toText } from './format'
 import { EvalError, matrix, point, scalar, typeName, vector, type Value } from './values'
 
 type Op = '+' | '-' | '*' | '/' | '^'
@@ -82,6 +83,11 @@ function matrixPower(m: number[][], k: number): number[][] {
 }
 
 export function binary(op: Op, a: Value, b: Value): Value {
+  // Text: `+` joins, anything else is a mistake.
+  if (a.kind === 'text' || b.kind === 'text') {
+    if (op === '+') return { kind: 'text', s: toText(a) + toText(b) }
+    throw new EvalError(`'${op}' doesn't work on text — use + to join, or \`… \${x} …\``)
+  }
   // number ∘ number
   if (a.kind === 'scalar' && b.kind === 'scalar') {
     switch (op) {

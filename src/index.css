@@ -143,6 +143,17 @@
         0 0 3px var(--background),
         0 0 2px var(--background);
 }
+/* label(P, "…") in the viewport: UI font, the line's color, a halo for legibility. */
+.vp-text {
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 16px;
+    text-align: center;
+}
+.vp-text-hl {
+    font-weight: 700;
+}
 .vp-name {
     font-size: 13px;
     font-weight: 600;
