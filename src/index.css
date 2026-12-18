@@ -128,3 +128,27 @@
     @apply font-sans;
     }
 }
+@theme inline {
+    --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+}
+
+/* Viewport labels: a halo in the background color keeps them readable over the grid. */
+.vp-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1;
+    color: var(--muted-foreground);
+    text-shadow:
+        0 0 3px var(--background),
+        0 0 3px var(--background),
+        0 0 2px var(--background);
+}
+.vp-name {
+    font-size: 13px;
+    font-weight: 600;
+}
+.vp-axis {
+    font-size: 13px;
+    font-weight: 600;
+    font-style: italic;
+}
