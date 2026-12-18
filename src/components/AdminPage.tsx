@@ -70,7 +70,7 @@ export function AdminPage() {
   }, [isPending, session])
   useEffect(() => {
     if (me?.admin) void load()
-    else if (me && !me.admin) navigate('/', true)
+    else if (me && !me.admin) navigate('/app', true)
   }, [me, load])
 
   if (!overview || !users) {

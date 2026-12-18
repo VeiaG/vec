@@ -44,12 +44,12 @@ export function Sidebar({ result }: { result: DocResult }) {
       <header className="flex items-center gap-1 border-b border-border px-3 py-2">
         <IconTip label="All graphs">
           <a
-            href="/"
+            href="/app"
             aria-label="All graphs"
             onClick={(e) => {
               if (!isPlainClick(e)) return
               e.preventDefault()
-              navigate('/')
+              navigate('/app')
             }}
             className="-ml-1 flex size-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-muted"
           >

@@ -40,7 +40,7 @@ export function AppHeader({ children }: { children?: ReactNode }) {
   return (
     <header className="sticky top-0 z-20 h-14 border-b bg-background/85 backdrop-blur">
       <div className="mx-auto flex h-full max-w-6xl items-center gap-2 px-5 sm:px-8">
-        <AppLink to="/" className="flex items-center gap-2 font-semibold tracking-tight">
+        <AppLink to="/app" className="flex items-center gap-2 font-semibold tracking-tight">
           <img src="/favicon.svg" alt="" className="size-6" />
           Vec
         </AppLink>
@@ -69,7 +69,7 @@ export function ThemeButton() {
 
 export async function signOut() {
   await authClient.signOut()
-  navigate('/')
+  navigate('/app')
 }
 
 function AccountButton() {

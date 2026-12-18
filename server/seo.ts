@@ -23,7 +23,7 @@ const DOCS: Record<string, string> = {
 }
 
 /** Pages that should not appear in search results. */
-const PRIVATE = /^\/(g|login|account|admin|consent)(\/|$)/
+const PRIVATE = /^\/(app|g|login|account|admin|consent)(\/|$)/
 
 interface Meta {
   title: string

@@ -258,7 +258,7 @@ function DeleteAccountDialog({
     }
     onOpenChange(false)
     toast.success('Your account is deleted')
-    navigate('/')
+    navigate('/app')
   }
 
   return (

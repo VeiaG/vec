@@ -87,7 +87,7 @@ export function GraphMenu() {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-56">
           <DropdownMenuGroup>
-            <DropdownMenuItem onClick={() => navigate('/')}>
+            <DropdownMenuItem onClick={() => navigate('/app')}>
               <LayoutGrid /> All graphs
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setNewOpen(true)}>

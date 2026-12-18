@@ -25,7 +25,7 @@ export function ConsentPage() {
 
   useEffect(() => {
     document.title = 'Allow access — Vec'
-    if (!inOAuthFlow()) navigate('/', true)
+    if (!inOAuthFlow()) navigate('/app', true)
   }, [])
   useEffect(() => {
     if (!clientId) return

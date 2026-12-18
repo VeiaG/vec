@@ -1,4 +1,4 @@
-// Picks the screen from the path: / → home, /g/<id> → the editor for that graph,
+// Picks the screen from the path: /app → your graphs, /g/<id> → the editor for that graph,
 // /login, /account, /admin, /consent → those screens.
 
 import { useEffect } from 'react'
@@ -16,7 +16,7 @@ import { graphIdOf, navigate, usePath } from '@/state/router'
 import { useStore } from '@/state/store'
 
 const PAGES: Record<string, () => React.ReactNode> = {
-  '/': () => <Home />,
+  '/app': () => <Home />,
   '/login': () => <LoginPage />,
   '/account': () => <AccountPage />,
   '/admin': () => <AdminPage />,
@@ -30,7 +30,7 @@ export function AppRoot() {
   useSessionSync()
 
   useEffect(() => {
-    if (!page && !id) navigate('/', true)
+    if (!page && !id) navigate('/app', true)
   }, [page, id])
 
   if (id) return <EditorRoute id={id} />
@@ -55,7 +55,7 @@ function EditorRoute({ id }: { id: string }) {
       if (!alive) return
       if (!r.ok) {
         toast.error(r.message)
-        navigate('/', true)
+        navigate('/app', true)
         return
       }
       const s = useStore.getState()

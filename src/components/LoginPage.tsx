@@ -34,7 +34,7 @@ export function LoginPage() {
   const oauth = inOAuthFlow()
   // Already signed in (or just did): back to the graphs.
   useEffect(() => {
-    if (session && !oauth) navigate('/', true)
+    if (session && !oauth) navigate('/app', true)
   }, [session, oauth])
 
   const up = mode === 'up'
@@ -99,7 +99,7 @@ export function LoginPage() {
             </div>
             <Button
               variant="outline"
-              onClick={() => void authClient.signIn.social({ provider: 'github', callbackURL: oauth ? `/login${location.search}` : '/' })}
+              onClick={() => void authClient.signIn.social({ provider: 'github', callbackURL: oauth ? `/login${location.search}` : '/app' })}
             >
               <GitHubMark /> Continue with GitHub
             </Button>

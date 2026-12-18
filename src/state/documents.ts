@@ -94,7 +94,7 @@ export async function deleteGraph(id: string) {
   if (id === useStore.getState().docId) {
     // Nothing left to autosave into.
     useStore.setState({ docId: '', docName: '' })
-    if (graphIdOf(location.pathname)) navigate('/')
+    if (graphIdOf(location.pathname)) navigate('/app')
   }
   bumpList()
 }

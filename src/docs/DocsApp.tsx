@@ -15,7 +15,7 @@ import { Reference } from './Reference'
 import { PAGES, pageOf, TOC, type TocEntry } from './toc'
 import { GitHubLink } from '@/components/GitHubLink'
 
-const PLAYGROUND = '/'
+const PLAYGROUND = '/app'
 const DOCS = '/docs'
 
 const PAGE_CONTENT: Record<string, () => ReactNode> = {
@@ -123,7 +123,7 @@ export function DocsApp() {
     <div className="min-h-dvh">
       <header className="sticky top-0 z-20 h-14 border-b bg-background/85 backdrop-blur">
         <div className="mx-auto flex h-full max-w-[1400px] items-center gap-3 px-4">
-          <a href={PLAYGROUND} className="flex items-center gap-2 font-semibold tracking-tight">
+          <a href="/" className="flex items-center gap-2 font-semibold tracking-tight">
             <img src="/favicon.svg" alt="" className="size-5" />
             Vec
           </a>

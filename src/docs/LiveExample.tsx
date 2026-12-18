@@ -60,7 +60,17 @@ async function openInPlayground(texts: string[], names: (string | undefined)[], 
   } else window.open(url.href, '_blank', 'noopener')
 }
 
-export function LiveExample({ example }: { example: Example }) {
+export function LiveExample({
+  example,
+  className,
+  previewClassName,
+}: {
+  example: Example
+  /** Replaces the outer spacing. */
+  className?: string
+  /** Size of the picture column (default: up to 320px wide). */
+  previewClassName?: string
+}) {
   const [rows, setRows] = useState<Row[]>(() => toRows(example.lines))
   const [angle, setAngle] = useState<AngleMode>(example.angle ?? 'deg')
   // Focus request for the line created/left by Enter or Backspace, applied after the re-render.
@@ -129,7 +139,7 @@ export function LiveExample({ example }: { example: Example }) {
   }
 
   return (
-    <div className="mt-4 overflow-hidden rounded-xl border bg-card text-card-foreground shadow-xs">
+    <div className={cn('overflow-hidden rounded-xl border bg-card text-card-foreground shadow-xs', className ?? 'mt-4')}>
       <div className="flex flex-col sm:flex-row">
         <div className="min-w-0 flex-1 divide-y divide-border/60">
           {rows.map((row, i) => (
@@ -145,7 +155,7 @@ export function LiveExample({ example }: { example: Example }) {
           ))}
         </div>
         {items.length ? (
-          <div className="shrink-0 border-t bg-background/60 sm:w-[44%] sm:max-w-[320px] sm:border-t-0 sm:border-l">
+          <div className={cn('shrink-0 border-t bg-background/60 sm:border-t-0 sm:border-l', previewClassName ?? 'sm:w-[44%] sm:max-w-[320px]')}>
             <Preview items={items} />
           </div>
         ) : null}
