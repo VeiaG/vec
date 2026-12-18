@@ -38,6 +38,14 @@ describe('parser', () => {
 
   it('supports implicit multiplication after a number', () => {
     expect(val(['a = 3', 'b = 2a'])).toEqual({ kind: 'scalar', v: 6 })
+    expect(val(['a = 3', 'b = -2a'])).toEqual({ kind: 'scalar', v: -6 })
+    expect(val(['a = 3', 'b = (1, -2a)'])).toEqual({ kind: 'vector', c: [1, -6] })
+    expect(val(['a = 3', 'b = 1 - 2a ^ 2'])).toEqual({ kind: 'scalar', v: -17 })
+  })
+
+  it('suggests * when two values stand side by side', () => {
+    expect(() => parseLine('c = a b')).toThrow(/write \*, as in a \* b/)
+    expect(() => parseLine('c = (a, b c)')).toThrow(/as in b \* c/)
   })
 
   it('parses tuples and matrices', () => {

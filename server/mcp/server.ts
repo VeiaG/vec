@@ -24,12 +24,12 @@ const color = z
   .describe('#rrggbb')
 
 /** A line: its text, or the text with options. */
-const lineSpec = z.union([z.string(), z.object({ text: z.string(), color: color.optional(), hidden: z.boolean().optional() })])
+const lineSpec = z.union([z.string(), z.strictObject({ text: z.string(), color: color.optional(), hidden: z.boolean().optional() })])
 type LineSpec = z.infer<typeof lineSpec>
 /** A line, or a whole group of lines. */
 const item = z.union([
   lineSpec,
-  z.object({
+  z.strictObject({
     group: z.string().min(1).describe('Group name'),
     color: color.optional().describe('Color for the group’s lines that don’t set one'),
     collapsed: z.boolean().optional(),
@@ -112,7 +112,7 @@ export function createVecMcp({ db, cfg, graphs, limitWrites }: Deps, user: Membe
     {
       title: 'Read a graph',
       description: 'All lines of a graph, numbered, with each line’s value or error, color and group.',
-      inputSchema: { graph_id: id },
+      inputSchema: z.strictObject({ graph_id: id }),
       annotations: { readOnlyHint: true },
     },
     ({ graph_id }) =>
@@ -127,10 +127,10 @@ export function createVecMcp({ db, cfg, graphs, limitWrites }: Deps, user: Membe
     {
       title: 'Try lines',
       description: 'Evaluate lines without saving anything, to test expressions. Returns each line’s value or error.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         lines: z.array(z.string()).min(1).max(200),
         angle: z.enum(['deg', 'rad']).optional().describe('Angle unit for trigonometry (default deg)'),
-      },
+      }),
       annotations: { readOnlyHint: true },
     },
     ({ lines, angle }) => {
@@ -219,12 +219,12 @@ export function createVecMcp({ db, cfg, graphs, limitWrites }: Deps, user: Membe
       title: 'Create a graph',
       description:
         'Create a new cloud graph. `lines` may mix plain lines, line objects and groups (see add_lines / replace_lines). Regular users can keep a limited number of cloud graphs.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         name: z.string().min(1).max(120),
         lines: items.optional(),
         angle: z.enum(['deg', 'rad']).optional(),
         coordinates: coords.optional(),
-      },
+      }),
     },
     ({ name, lines, angle, coordinates }) =>
       run(() => {
@@ -242,13 +242,13 @@ export function createVecMcp({ db, cfg, graphs, limitWrites }: Deps, user: Membe
       title: 'Add lines',
       description:
         'Insert lines. Each line is a string or {text, color?, hidden?}. By default they go at the end; with `group`, at the end of that group (created at the insert position if missing). Lines added to a group without a color take the group’s color (its first line’s).',
-      inputSchema: {
+      inputSchema: z.strictObject({
         graph_id: id,
         lines: z.array(lineSpec).min(1).max(500),
         after_line: z.number().int().min(0).optional().describe('Insert after this line number; 0 = at the top. Default: at the end.'),
         group: z.string().optional().describe('Name of a group to put the lines in'),
         group_color: color.optional().describe('Color for a group created here (its lines take it unless they set their own)'),
-      },
+      }),
     },
     ({ graph_id, lines, after_line, group, group_color }) =>
       run(() => {
@@ -288,11 +288,11 @@ export function createVecMcp({ db, cfg, graphs, limitWrites }: Deps, user: Membe
       title: 'Change lines',
       description:
         'Change several lines at once: text, color, visibility, the basis of a matrix, or the group (a group name, created at the end if missing; null takes the line out of its group). For a group header, `text` renames the group and `hidden` hides all its lines. Line numbers refer to the graph before this call.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         graph_id: id,
         changes: z
           .array(
-            z.object({
+            z.strictObject({
               line: lineNo,
               text: z.string().optional(),
               color: color.optional(),
@@ -303,7 +303,7 @@ export function createVecMcp({ db, cfg, graphs, limitWrites }: Deps, user: Membe
           )
           .min(1)
           .max(500),
-      },
+      }),
     },
     ({ graph_id, changes }) =>
       run(() => {
@@ -344,7 +344,7 @@ export function createVecMcp({ db, cfg, graphs, limitWrites }: Deps, user: Membe
     {
       title: 'Delete lines',
       description: 'Delete lines by number. Deleting a group header keeps its lines (they leave the group).',
-      inputSchema: { graph_id: id, lines: z.array(lineNo).min(1) },
+      inputSchema: z.strictObject({ graph_id: id, lines: z.array(lineNo).min(1) }),
       annotations: { destructiveHint: true },
     },
     ({ graph_id, lines }) =>
@@ -371,7 +371,7 @@ export function createVecMcp({ db, cfg, graphs, limitWrites }: Deps, user: Membe
       title: 'Rewrite a graph',
       description:
         'Replace all lines at once, groups included: an item is a line (string or {text, color?, hidden?}) or a group {group, color?, collapsed?, hidden?, lines}. A group’s lines without a color share the group’s color (or its first line’s). Lines whose text is unchanged keep their color and slider settings. Use it to restructure a whole scene in one call.',
-      inputSchema: { graph_id: id, lines: items },
+      inputSchema: z.strictObject({ graph_id: id, lines: items }),
       annotations: { destructiveHint: true },
     },
     ({ graph_id, lines }) =>
@@ -390,14 +390,14 @@ export function createVecMcp({ db, cfg, graphs, limitWrites }: Deps, user: Membe
       title: 'Graph settings',
       description:
         'Rename a graph or change its angle unit, view (auto / 2d / 3d), 3D projection, or coordinate system: z-up (math, Blender; the default), y-up (OpenGL, three.js) or y-up-left (left-handed: Unity, DirectX, many graphics books, where +Z points into the screen). The coordinate system only changes how 3D is drawn, never the values.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         graph_id: id,
         name: z.string().min(1).max(120).optional(),
         angle: z.enum(['deg', 'rad']).optional(),
         view: z.enum(['auto', '2d', '3d']).optional(),
         projection: z.enum(['persp', 'ortho']).optional(),
         coordinates: coords.optional(),
-      },
+      }),
     },
     ({ graph_id, name, angle, view, projection, coordinates }) =>
       run(() => {

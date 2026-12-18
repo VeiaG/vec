@@ -213,6 +213,13 @@ describe('MCP with OAuth', () => {
     expect(moved).toMatch(/5 +k3 = 3[\s\S]*group “Camera”/)
     const setting = (await call('update_graph_settings', { graph_id: id, coordinates: 'z-up' })).content[0].text
     expect(setting).toMatch(/Z up/)
+    // Unknown arguments are an error, not silently dropped.
+    const typo = await call('update_graph_settings', { graph_id: id, axes: 'y-up' })
+    expect(typo.isError).toBe(true)
+    expect(typo.content[0].text).toMatch(/axes/)
+    const nested = await call('add_lines', { graph_id: id, lines: [{ text: 'q = 1', colour: '#ff0000' }] })
+    expect(nested.isError).toBe(true)
+    expect(nested.content[0].text).toMatch(/colour/)
   })
 
   it('applies the user’s limits and rejects other tokens', async () => {

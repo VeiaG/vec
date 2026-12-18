@@ -171,7 +171,19 @@ class Parser {
   expect(text: string, what = `'${text}'`): Token {
     const t = this.peek()
     if (t.type === 'op' && t.text === text) return this.next()
-    throw new ParseError(`expected ${what} but found ${describe(t)}`, t.pos)
+    throw new ParseError(`expected ${what} but found ${describe(t)}${this.sideBySide()}`, t.pos)
+  }
+
+  /** A hint when the next token starts a value right after another one, as in `a b` or `x(1, 2)L`. */
+  sideBySide(): string {
+    const prev = this.toks[this.i - 1]
+    const t = this.peek()
+    const ends = prev && (prev.type === 'ident' || prev.type === 'num' || prev.type === 'str' || (prev.type === 'op' && (prev.text === ')' || prev.text === ']')))
+    const starts = t.type === 'ident' || t.type === 'num' || (t.type === 'op' && (t.text === '(' || t.text === '['))
+    if (!ends || !starts) return ''
+    const plain = (k: Token) => k.type === 'ident' || k.type === 'num'
+    const example = plain(prev) && plain(t) ? `${prev.text} * ${t.text}` : 'a * b'
+    return ` — to multiply, write *, as in ${example} (leaving * out works only right after a number, as in 2v)`
   }
 
   /** Pratt loop: parse a prefix expression, then fold infix operators while they bind tighter than minBp. */
@@ -195,8 +207,9 @@ class Parser {
         left = { type: 'binary', op: t.text as '+', left, right, pos: t.pos }
         continue
       }
-      // Implicit multiplication: `2a`, `2(1,2)`, `3 cos(a)` — only right after a number literal.
-      if (left.type === 'num' && (t.type === 'ident' || (t.type === 'op' && t.text === '(')) && 20 >= minBp) {
+      // Implicit multiplication: `2a`, `2(1,2)`, `3 cos(a)`, `-2a` — only right after a number literal.
+      const numeric = left.type === 'num' || (left.type === 'unary' && left.arg.type === 'num')
+      if (numeric && (t.type === 'ident' || (t.type === 'op' && t.text === '(')) && 20 >= minBp) {
         const right = this.expr(21)
         left = { type: 'binary', op: '*', left, right, pos: t.pos }
         continue
@@ -347,7 +360,7 @@ export function parseLine(src: string): ParsedLine {
   const rest = p.peek()
   if (rest.type !== 'eof') {
     if (rest.type === 'op' && rest.text === '=') throw new ParseError("only one '=' is allowed, as in `name = value`", rest.pos)
-    throw new ParseError(`unexpected ${describe(rest)}`, rest.pos)
+    throw new ParseError(`unexpected ${describe(rest)}${p.sideBySide()}`, rest.pos)
   }
   return { name, params, expr }
 }
