@@ -5,11 +5,9 @@ import { CircleHelp, Link2, Moon, Plus, Sun } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { DocResult } from '@/lang/evaluate'
-import { BUILTINS } from '@/lang/builtins'
 import { shareUrl } from '@/state/persist'
 import { useStore } from '@/state/store'
 import { GraphMenu } from './GraphMenu'
@@ -47,7 +45,11 @@ export function Sidebar({ result }: { result: DocResult }) {
           </ToggleGroupItem>
         </ToggleGroup>
 
-        <HelpPopover />
+        <IconTip label="Documentation">
+          <Button variant="ghost" size="icon-sm" aria-label="Documentation" render={<a href="/docs.html" target="_blank" rel="noopener" />} nativeButton={false}>
+            <CircleHelp />
+          </Button>
+        </IconTip>
         <ThemeButton />
         <IconTip label="Copy share link">
           <Button
@@ -106,32 +108,3 @@ function ThemeButton() {
   )
 }
 
-function HelpPopover() {
-  return (
-    <Popover>
-      <PopoverTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Help" />}>
-        <CircleHelp />
-      </PopoverTrigger>
-      <PopoverContent align="end" className="max-h-[70vh] w-96 overflow-y-auto p-3 text-xs">
-        <p className="mb-2 text-muted-foreground">
-          Each line is <code className="font-mono">name = expression</code> or a bare expression. Lines can refer to each other in any
-          order. <code className="font-mono">a = 1.5</code> becomes a slider. Operators: <code className="font-mono">+ − * / ^</code>,{' '}
-          <code className="font-mono">v.x</code>, tuples <code className="font-mono">(1, 2, 3)</code>, matrices{' '}
-          <code className="font-mono">[[1, 0], [0, 1]]</code>, constants <code className="font-mono">pi</code>,{' '}
-          <code className="font-mono">e</code>. Lines starting with <code className="font-mono">//</code> are notes.
-        </p>
-        <a href="/docs.html" target="_blank" className="mb-3 inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-2">
-          Full documentation with live examples ↗
-        </a>
-        <dl className="space-y-1.5">
-          {Object.values(BUILTINS).map((b) => (
-            <div key={b.sig}>
-              <dt className="font-mono">{b.sig}</dt>
-              <dd className="text-muted-foreground">{b.doc}</dd>
-            </div>
-          ))}
-        </dl>
-      </PopoverContent>
-    </Popover>
-  )
-}
