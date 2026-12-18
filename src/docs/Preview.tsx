@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTheme } from 'next-themes'
 import { planeBasis } from '@/math'
-import type { Value } from '@/lang/values'
+import type { LabelPlace, Value } from '@/lang/values'
 import { cn } from '@/lib/utils'
 
 export interface PreviewItem {
@@ -38,7 +38,7 @@ type Prim =
   | { t: 'seg'; a: V3; b: V3; color: string; faint?: boolean }
   | { t: 'poly'; pts: V3[]; color: string }
   | { t: 'line2'; p: V3; d: V3; color: string }
-  | { t: 'label'; p: V3; text: string; color: string; centered?: boolean }
+  | { t: 'label'; p: V3; text: string; color: string; place?: LabelPlace }
 
 /** Is this a 3D scene? Mirrors the app's Auto mode (any 3D object → 3D). */
 function sceneDim(items: PreviewItem[]): 2 | 3 {
@@ -87,7 +87,7 @@ function buildPrims(items: PreviewItem[]): Prim[] {
         break
       }
       case 'label':
-        prims.push({ t: 'label', p: v3(v.at), text: v.s, color, centered: true })
+        prims.push({ t: 'label', p: v3(v.at), text: v.s, color, place: v.place })
         break
       case 'plane':
         if (v.n.length === 2) {
@@ -332,19 +332,28 @@ function draw(canvas: HTMLCanvasElement, prims: Prim[], dim: 2 | 3, cam: { az: n
         }
         case 'label': {
           const [x, y] = S(p.p)
-          // Names sit beside their object; label(P, "…") text is centred on P (one canvas line per \n).
-          g.font = p.centered ? '500 12px "Geist Variable", sans-serif' : '600 12px "Geist Mono Variable", monospace'
-          g.textAlign = p.centered ? 'center' : 'left'
-          g.textBaseline = p.centered ? 'middle' : 'alphabetic'
+          // Names sit up-right of their object; label(P, "…", place) text goes where the app puts it.
+          const rows = p.text.split('\n')
+          const h = rows.length * 15
+          let tx = x + 6
+          let top = y - 6 - 12 // name: baseline 6px above, ~12px tall
+          let align: CanvasTextAlign = 'left'
+          if (p.place) {
+            g.font = '500 12px "Geist Variable", sans-serif'
+            if (p.place === 'right') [tx, top] = [x + 10, y - 3]
+            else if (p.place === 'left') [tx, top, align] = [x - 10, y - 3, 'right']
+            else if (p.place === 'above') [tx, top, align] = [x, y - 10 - h, 'center']
+            else if (p.place === 'below') [tx, top, align] = [x, y + 10, 'center']
+            else [tx, top, align] = [x, y - h / 2, 'center']
+          } else g.font = '600 12px "Geist Mono Variable", monospace'
+          g.textAlign = align
+          g.textBaseline = 'top'
           g.lineWidth = 3
           g.strokeStyle = bg
           g.fillStyle = p.color
-          const rows = p.text.split('\n')
           rows.forEach((row, k) => {
-            const ty = p.centered ? y + (k - (rows.length - 1) / 2) * 15 : y - 6 + k * 15
-            const tx = p.centered ? x : x + 6
-            g.strokeText(row, tx, ty)
-            g.fillText(row, tx, ty)
+            g.strokeText(row, tx, top + k * 15)
+            g.fillText(row, tx, top + k * 15)
           })
           g.textAlign = 'left'
           g.textBaseline = 'alphabetic'

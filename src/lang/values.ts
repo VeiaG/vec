@@ -16,9 +16,13 @@ export type Value =
   /** Text, from "…" or `…${expr}…`. */
   | { kind: 'text'; s: string }
   /** Text drawn at a position in space: label(P, "…"). */
-  | { kind: 'label'; at: number[]; s: string }
+  | { kind: 'label'; at: number[]; s: string; place: LabelPlace }
 
 export type Kind = Value['kind']
+
+/** Where label text sits relative to its point. */
+export const LABEL_PLACES = ['right', 'left', 'above', 'below', 'center'] as const
+export type LabelPlace = (typeof LABEL_PLACES)[number]
 
 export class EvalError extends Error {}
 

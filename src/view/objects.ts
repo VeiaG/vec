@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import type { Line2 } from 'three/addons/lines/Line2.js'
 import type { LineMaterial } from 'three/addons/lines/LineMaterial.js'
 import { planeBasis, planeOrigin } from '@/math'
-import type { Value } from '@/lang/values'
+import type { LabelPlace, Value } from '@/lang/values'
 import {
   AXIS_COLORS,
   fatLine,
@@ -126,22 +126,43 @@ function pointItem(item: SceneItem, p: THREE.Vector3): Drawn {
   }
 }
 
-/** label(P, "…"): text centred on a point, no dot. Hit area ≈ the text's box. */
-function textItem(item: SceneItem, p: THREE.Vector3, text: string): Drawn {
+/**
+ * label(P, "…", place): text beside a point, no dot. "right" (default) starts just right of P
+ * and a little below it, clear of a dot at P and of that point's name (which sits up-right).
+ * Hit area ≈ the text's box.
+ */
+function textItem(item: SceneItem, p: THREE.Vector3, text: string, place: LabelPlace): Drawn {
   const root = new THREE.Object3D()
   const lines = text.split('\n')
-  // Rough box for hit-testing (13px UI font ≈ 7px per character, 16px per line).
+  // Rough box (13px UI font ≈ 7px per character, 16px per line).
   const halfW = (Math.max(...lines.map((l) => l.length)) * 7) / 2 + 4
-  const halfH = (lines.length * 16) / 2 + 2
+  const halfH = (lines.length * 16) / 2
+  const GAP = 10
+  /** Anchor in screen space: where the text goes and the centre of its box. */
+  const anchor = (s: THREE.Vector2) => {
+    switch (place) {
+      case 'left':
+        return { x: s.x - GAP, y: s.y - 3 + halfH, align: 'right' as const, cx: s.x - GAP - halfW }
+      case 'above':
+        return { x: s.x, y: s.y - GAP - halfH, align: 'center' as const, cx: s.x }
+      case 'below':
+        return { x: s.x, y: s.y + GAP + halfH, align: 'center' as const, cx: s.x }
+      case 'center':
+        return { x: s.x, y: s.y, align: 'center' as const, cx: s.x }
+      default:
+        return { x: s.x + GAP, y: s.y - 3 + halfH, align: 'left' as const, cx: s.x + GAP + halfW }
+    }
+  }
   let strong = false
   return {
     root,
     frame(ctx) {
       const s = toScreen(ctx, p)
       if (!s) return
-      ctx.labels.add(text, s.x, s.y, {
+      const a = anchor(s)
+      ctx.labels.add(text, a.x, a.y, {
         color: item.color,
-        align: 'center',
+        align: a.align,
         multiline: lines.length > 1,
         className: strong ? 'vp-label vp-text vp-text-hl' : 'vp-label vp-text',
       })
@@ -149,8 +170,9 @@ function textItem(item: SceneItem, p: THREE.Vector3, text: string): Drawn {
     hit(ctx, mx, my) {
       const s = toScreen(ctx, p)
       if (!s) return Infinity
-      const dx = Math.max(0, Math.abs(mx - s.x) - halfW)
-      const dy = Math.max(0, Math.abs(my - s.y) - halfH)
+      const a = anchor(s)
+      const dx = Math.max(0, Math.abs(mx - a.cx) - halfW)
+      const dy = Math.max(0, Math.abs(my - a.y) - halfH)
       return Math.hypot(dx, dy)
     },
     highlight(on) {
@@ -328,7 +350,7 @@ export function buildItem(item: SceneItem, planeSize: number): Drawn | null {
     case 'segment':
       return segmentItem(item, v3(v.a), v3(v.b))
     case 'label':
-      return textItem(item, v3(v.at), v.s)
+      return textItem(item, v3(v.at), v.s, v.place)
     case 'plane':
       return v.n.length === 2 ? line2dItem(item, v.n, v.d) : planeItem(item, v.n, v.d, planeSize)
     case 'matrix': {

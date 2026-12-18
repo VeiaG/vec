@@ -164,7 +164,8 @@ export function Syntax() {
         <C>{'${…}'}</C> embeds any expression: <C>{'`|v| = ${length(v)}`'}</C>. <C>\n</C> breaks a line, <C>\"</C> is a quote.
       </P>
       <P>
-        To put text in the picture, use <C>label(P, text)</C>: it is drawn centred on <C>P</C> in the line's color, without a dot.
+        To put text in the picture, use <C>label(P, text)</C>: it is drawn just right of <C>P</C> in the line's color, without a
+        dot; a third argument places it elsewhere — <C>"left"</C>, <C>"above"</C>, <C>"below"</C> or <C>"center"</C>.
         Because the text is an expression, labels update live as sliders move — handy for annotating a construction or a picture
         generated from code.
       </P>

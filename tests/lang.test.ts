@@ -264,7 +264,8 @@ describe('text and labels', () => {
   })
   it('label places text at a point', () => {
     const v = val(['v = (1, 2)', 'label(point(1, 2), `v = ${v}`)'])
-    expect(v).toEqual({ kind: 'label', at: [1, 2], s: 'v = (1, 2)' })
+    expect(v).toEqual({ kind: 'label', at: [1, 2], s: 'v = (1, 2)', place: 'right' })
+    expect(val(['label((0, 0, 1), "top", "above")'])).toMatchObject({ place: 'above' })
   })
   it('text works inside user functions', () => {
     expect(text(['tag(P, s) = label(P, s + "!")', 'tag((0, 0, 1), "top")'])).toBe('top!')
@@ -275,5 +276,6 @@ describe('text and labels', () => {
     expect(err(['`x ${1 +`'])).toMatch(/missing its '}'|syntax error/)
     expect(err(['`x ${}`'])).toMatch(/empty/)
     expect(err(['label((1, 2, 3, 4), "x")'])).toMatch(/2D or 3D|label/)
+    expect(err(['label((1, 2), "x", "up")'])).toMatch(/place must be one of/)
   })
 })

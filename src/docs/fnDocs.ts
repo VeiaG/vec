@@ -62,10 +62,11 @@ export const FN_DOCS: Record<string, FnDoc> = {
 
   label: {
     group: 'constructors',
-    text: 'Text drawn at a point, centred on it, in the line\'s color — no dot (add a `point` if you want one). The text can be anything: plain `"…"`, joined with `+`, or a template in backticks with `${x}` inside, which updates with sliders. `\\n` starts a new line.',
+    text: 'Text drawn next to a point in the line\'s color — no dot (add a `point` if you want one). By default it starts just right of the point, a little below, so it doesn\'t cover a dot or its name; the optional third argument moves it: `"left"`, `"above"`, `"below"` or `"center"`. The text can be anything: plain `"…"`, joined with `+`, or a template in backticks with `${x}` inside, which updates with sliders. `\\n` starts a new line.',
     examples: [
       ex('v = (2, 1)', 'arrow(point(0, 0), v)', 'label(v + (0, 0.5), `|v| = ${length(v)}`)'),
-      ex('A = point(0, 0, 0)', 'B = point(2, 1, 1)', 'segment(A, B)', 'label((A + B) / 2 + (0, 0, 0.4), "d = " + distance(A, B))'),
+      ex('A = point(0, 0, 0)', 'B = point(2, 1, 1)', 'segment(A, B)', 'label((A + B) / 2, "d = " + distance(A, B), "above")'),
+      ex('P = point(1, 1)', 'label(P, "right")', 'label(P, "left", "left")', 'label(P, "above", "above")', 'label(P, "below", "below")'),
     ],
   },
 

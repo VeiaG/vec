@@ -3,7 +3,7 @@
 import * as M from '@/math'
 import { applyMatrix } from './ops'
 import { toText } from './format'
-import { EvalError, matrix, point, scalar, typeName, vector, type Value } from './values'
+import { EvalError, LABEL_PLACES, matrix, point, scalar, typeName, vector, type LabelPlace, type Value } from './values'
 
 export type AngleMode = 'deg' | 'rad'
 
@@ -74,13 +74,21 @@ export const BUILTINS: Record<string, Builtin> = {
     },
   },
   label: {
-    sig: 'label(P, text)',
-    doc: 'Text drawn at a point (without a dot). Build the text with + or a template: `|v| = ${length(v)}`.',
-    arity: [2],
+    sig: 'label(P, text[, place])',
+    doc: 'Text drawn next to a point (no dot). place: "right" (default), "left", "above", "below" or "center". Build the text with + or a template: `|v| = ${length(v)}`.',
+    arity: [2, 3],
     fn: (a) => {
       const at = comps(a[0], 'label', 0)
       dims23(at, 'label')
-      return { kind: 'label', at, s: toText(a[1]) }
+      let place: LabelPlace = 'right'
+      if (a[2]) {
+        const p = a[2].kind === 'text' ? a[2].s : ''
+        if (!(LABEL_PLACES as readonly string[]).includes(p)) {
+          throw new EvalError(`label: place must be one of ${LABEL_PLACES.map((x) => `"${x}"`).join(', ')}`)
+        }
+        place = p as LabelPlace
+      }
+      return { kind: 'label', at, s: toText(a[1]), place }
     },
   },
   vec: {

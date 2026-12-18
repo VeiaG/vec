@@ -42,6 +42,8 @@ export class LabelLayer {
     if (d.className !== cls) d.className = cls
     d.style.color = opts.color ?? ''
     d.style.whiteSpace = opts.multiline ? 'pre' : 'nowrap'
+    // Several lines line up on the side the text is anchored to.
+    d.style.textAlign = opts.multiline ? (opts.align ?? 'left') : ''
     const shift = opts.align === 'center' ? '-50%' : opts.align === 'right' ? '-100%' : '0'
     d.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(${shift}, -50%)`
     d.style.display = ''
