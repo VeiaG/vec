@@ -4,8 +4,9 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTheme } from 'next-themes'
-import { ArrowLeft, ArrowRight, ArrowUpRight, Moon, Search, Sun } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronRight, Moon, Search, Sun } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { cn } from '@/lib/utils'
 import { Angles, Functions, GettingStarted, Keyboard, ReferenceIntro, Syntax, Types, Viewport } from './Guide'
 import { Kbd } from './prose'
@@ -93,7 +94,7 @@ export function DocsApp() {
 
       <div className="mx-auto flex max-w-[1400px]">
         <aside className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-64 shrink-0 flex-col border-r lg:flex">
-          <TocNav query={query} setQuery={setQuery} active={active} page={page} />
+          <TocNav query={query} setQuery={setQuery} active={active} page={page} anchor={anchor} />
         </aside>
 
         <main className="min-w-0 flex-1 px-5 pt-10 pb-32 sm:px-8 lg:px-14">
@@ -181,22 +182,35 @@ function TocNav({
   setQuery,
   active,
   page,
+  anchor,
 }: {
   query: string
   setQuery: (q: string) => void
   active: string | null
   page: string
+  anchor: string
 }) {
   const input = useRef<HTMLInputElement>(null)
+  // Expanded groups (pages, and function groups of the reference). The current page and the group
+  // of the anchor you navigated to open by themselves; nothing collapses on its own.
+  const [open, setOpen] = useState<Set<string>>(() => new Set())
+  const toggle = (id: string) =>
+    setOpen((o) => {
+      const n = new Set(o)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+  useEffect(() => {
+    const group = PARENT.get(anchor)
+    setOpen((o) => new Set([...o, page, ...(group ? [group] : [])]))
+  }, [page, anchor])
   const nav = useRef<HTMLElement>(null)
   const q = query.trim().toLowerCase()
 
   // With a query: matching entries from every page (functions match on name, signature and description).
   // Without: all pages, with the current page's headings expanded.
-  const entries = useMemo<TocEntry[]>(
-    () => (q ? TOC.filter((e) => e.search.includes(q)) : TOC.filter((e) => e.level === 1 || e.page === page)),
-    [q, page],
-  )
+  const entries = useMemo<TocEntry[]>(() => (q ? TOC.filter((e) => e.search.includes(q)) : []), [q])
 
   // "/" focuses the search box, like many docs sites.
   useEffect(() => {
@@ -244,30 +258,115 @@ function TocNav({
         </div>
       </div>
       <nav ref={nav} className="relative min-h-0 flex-1 overflow-y-auto px-3 pb-8 text-sm">
-        {entries.length === 0 ? <p className="px-2 py-1.5 text-muted-foreground">Nothing matches “{query}”.</p> : null}
-        {entries.map((e) => (
-          <a
-            key={e.id}
-            href={`#${e.id}`}
-            data-id={e.id}
-            data-page={PAGES.find((p) => p.id === e.page)?.title}
-            onClick={(ev) => {
-              ev.preventDefault()
-              go(e.id)
-            }}
-            className={cn(
-              'block truncate rounded-md px-2 py-1 transition-colors hover:bg-muted hover:text-foreground',
-              e.level === 1 && 'mt-3 font-medium text-foreground first:mt-0',
-              e.level === 2 && 'pl-4 text-muted-foreground',
-              e.level === 3 && 'py-0.5 pl-6 font-mono text-[12.5px] text-muted-foreground',
-              (active === e.id || (e.level === 1 && e.id === page && !q)) && 'bg-muted text-foreground',
-              q && e.page !== page && e.level > 1 && 'after:ml-1.5 after:text-[11px] after:text-muted-foreground/70 after:content-[attr(data-page)]',
-            )}
-          >
-            {e.title}
-          </a>
-        ))}
+        {q ? (
+          <>
+            {entries.length === 0 ? <p className="px-2 py-1.5 text-muted-foreground">Nothing matches “{query}”.</p> : null}
+            {entries.map((e) => (
+              <TocLink key={e.id} e={e} current={active === e.id} pageLabel={e.page !== page && e.level > 1} />
+            ))}
+          </>
+        ) : (
+          TREE.map((node) => (
+            <TocGroup key={node.entry.id} node={node} open={open} toggle={toggle} active={active} page={page} />
+          ))
+        )}
       </nav>
     </>
+  )
+}
+
+// ── TOC tree: pages → headings → (reference only) functions ──
+
+interface TocNode {
+  entry: TocEntry
+  children: TocNode[]
+}
+
+const TREE: TocNode[] = (() => {
+  const roots: TocNode[] = []
+  for (const e of TOC) {
+    const node = { entry: e, children: [] }
+    if (e.level === 1) roots.push(node)
+    else if (e.level === 2) roots.at(-1)!.children.push(node)
+    else roots.at(-1)!.children.at(-1)!.children.push(node)
+  }
+  return roots
+})()
+
+/** Id of the group a function entry sits in. */
+const PARENT = new Map(TREE.flatMap((p) => p.children.flatMap((g) => g.children.map((f) => [f.entry.id, g.entry.id] as const))))
+
+const ENTRY_CLASS: Record<TocEntry['level'], string> = {
+  1: 'font-medium text-foreground',
+  2: 'text-muted-foreground',
+  3: 'py-0.5 font-mono text-[12.5px] text-muted-foreground',
+}
+
+function TocLink({ e, current, pageLabel, className }: { e: TocEntry; current: boolean; pageLabel?: boolean; className?: string }) {
+  return (
+    <a
+      href={`#${e.id}`}
+      data-id={e.id}
+      data-page={PAGES.find((p) => p.id === e.page)?.title}
+      onClick={(ev) => {
+        ev.preventDefault()
+        go(e.id)
+      }}
+      className={cn(
+        'block min-w-0 flex-1 truncate rounded-md px-2 py-1 transition-colors hover:bg-muted hover:text-foreground',
+        ENTRY_CLASS[e.level],
+        current && 'bg-muted text-foreground',
+        pageLabel && 'after:ml-1.5 after:text-[11px] after:text-muted-foreground/70 after:content-[attr(data-page)]',
+        className,
+      )}
+    >
+      {e.title}
+    </a>
+  )
+}
+
+/** One entry with a chevron that expands its children without navigating. */
+function TocGroup({
+  node,
+  open,
+  toggle,
+  active,
+  page,
+}: {
+  node: TocNode
+  open: Set<string>
+  toggle: (id: string) => void
+  active: string | null
+  page: string
+}) {
+  const { entry, children } = node
+  const isOpen = open.has(entry.id)
+  const current = active === entry.id || (entry.level === 1 && entry.id === page)
+  if (!children.length) {
+    return (
+      <div className={cn('flex', entry.level === 1 && 'mt-1 pl-5', entry.level === 2 && 'pl-5')}>
+        <TocLink e={entry} current={current} />
+      </div>
+    )
+  }
+  return (
+    <Collapsible open={isOpen} onOpenChange={() => toggle(entry.id)} className={cn(entry.level === 1 && 'mt-1')}>
+      <div className="flex items-center">
+        <CollapsibleTrigger
+          aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${entry.title}`}
+          className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          <ChevronRight className={cn('size-3.5 transition-transform duration-150', isOpen && 'rotate-90')} />
+        </CollapsibleTrigger>
+        <TocLink e={entry} current={current} />
+      </div>
+      <CollapsibleContent className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-150 ease-out data-ending-style:h-0 data-starting-style:h-0">
+        <div className={cn('pb-1', entry.level === 1 ? 'pl-3' : 'pl-4')}>
+          {children.map((c) => (
+            <TocGroup key={c.entry.id} node={c} open={open} toggle={toggle} active={active} page={page} />
+          ))}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
