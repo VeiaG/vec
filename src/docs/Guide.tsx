@@ -29,7 +29,11 @@ export function GettingStarted() {
         A line is either a definition, <C>name = expression</C>, or a bare expression. A definition gives the value a name you can use
         in other lines, and labels it in the picture. A bare expression is just shown (and drawn, if it is drawable). Names start with a
         letter or <C>_</C> and may contain digits and <C>'</C>, like <C>v1</C> or <C>P'</C>. Function names such as <C>dot</C> or{' '}
-        <C>scale</C> are reserved.
+        <C>scale</C> are reserved. A line like <C>f(x) = x^2</C> defines a function instead — see{' '}
+        <a href="#functions" className="underline underline-offset-2">
+          Your own functions
+        </a>
+        .
       </P>
       <LiveExample example={EX.bare} />
 
@@ -231,6 +235,57 @@ export function Types() {
         reason instead of an error, and lines that use it explain why they can't be computed.
       </P>
       <LiveExample example={EX.none} />
+    </section>
+  )
+}
+
+export function Functions() {
+  return (
+    <section>
+      <H2 id="functions">Your own functions</H2>
+      <P>
+        When the same formula shows up more than once, wrap it in a function. A function is a line with parameters in parentheses before
+        the <C>=</C>; the right-hand side is a single expression that can use the parameters, other lines and other functions.
+      </P>
+
+      <H3 id="fn-define">Defining a function</H3>
+      <P>
+        <C>proj(a, b) = dot(a, b) / dot(b, b) * b</C> defines <C>proj</C>; call it like any built-in. A function line has no value of
+        its own and draws nothing — the sidebar marks it with <em>ƒ</em> and shows how to call it. What a call returns depends on its
+        arguments: the same function can take numbers, vectors, points or matrices, as long as the operations inside make sense for
+        them.
+      </P>
+      <LiveExample example={EX.fnDefine} />
+
+      <H3 id="fn-compose">Functions using functions</H3>
+      <P>
+        Functions can call each other and be defined in any order, just like other lines. They are evaluated with the same affine rules
+        as everything else, so <C>mid(A, B)</C> of two points is a point.
+      </P>
+      <LiveExample example={EX.fnCompose} />
+      <P>A function can also return a matrix — handy for a transform with a parameter:</P>
+      <LiveExample example={EX.fnTransform} />
+
+      <H3 id="fn-scope">Parameters and globals</H3>
+      <List>
+        <li>Inside the body a parameter hides a line with the same name: below, <C>x</C> in <C>f</C> is the argument, not 100.</li>
+        <li>
+          Any other name refers to a line of the document, so moving the <C>k</C> slider changes every call. An unknown name in a body
+          offers a slider, as usual.
+        </li>
+        <li>
+          Functions with no parameters, like <C>shift()</C>, are fine. Parameters can't be named after built-in functions.
+        </li>
+        <li>Functions can't call themselves (there is no <C>if</C> to stop the recursion) — that is reported as a cycle.</li>
+      </List>
+      <LiveExample example={EX.fnScope} />
+
+      <H3 id="fn-errors">Function errors</H3>
+      <P>
+        A call with the wrong number of arguments shows the expected signature. An error inside the body names the function it came
+        from. Using a function without calling it, or calling something that isn't a function, says so.
+      </P>
+      <LiveExample example={EX.fnErrors} />
     </section>
   )
 }

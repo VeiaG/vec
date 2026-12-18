@@ -39,6 +39,11 @@ const GUIDE: TocEntry[] = [
   s('powers', 'Matrix powers'),
   s('planes-lines', 'Planes and lines'),
   s('none', 'No value'),
+  s('functions', 'Your own functions', 1),
+  s('fn-define', 'Defining a function'),
+  s('fn-compose', 'Functions using functions'),
+  s('fn-scope', 'Parameters and globals'),
+  s('fn-errors', 'Function errors'),
   s('angles', 'Angles', 1),
   s('reference', 'Function reference', 1),
 ]

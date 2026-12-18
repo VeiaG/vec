@@ -105,6 +105,32 @@ export const EX = {
       'Y = X + (1, 0, 0)',
     ],
   },
+  fnDefine: {
+    lines: ['proj(a, b) = dot(a, b) / dot(b, b) * b', 'v = (2, 3)', 'u = (4, 1)', 'p = proj(v, u)', 'arrow(point(p), v - p)'],
+  },
+  fnCompose: {
+    lines: [
+      'mid(A, B) = (A + B) / 2',
+      'centroid(A, B, C) = (A + B + C) / 3',
+      'normalOf(A, B, C) = normalize(cross(B - A, C - A))',
+      'A = point(2, 0, 0)',
+      'B = point(0, 2, 0)',
+      'C = point(0, 0, 2)',
+      'G = centroid(A, B, C)',
+      'arrow(G, normalOf(A, B, C))',
+      'segment(A, mid(B, C))',
+    ],
+  },
+  fnTransform: {
+    lines: ['t = 30', 'R(a) = rotZ(a) * rotX(20)', 'v = (1, 0, 0)', 'R(t) * v', 'R(t + 90) * v'],
+  },
+  fnScope: {
+    lines: ['k = 2', 'x = 100', 'f(x) = k * x', 'f(3)', 'shift() = (k, k)', 'shift() + (1, 1)'],
+  },
+  fnErrors: {
+    errors: true,
+    lines: ['f(a, b) = a + b', 'f(1)', 'g(v) = normalize(v)', 'g((0, 0))', 'f + 1', 'h(2)'],
+  },
   angles: {
     angleToggle: true,
     lines: ['a = 90', 'sin(a)', 'rot(a) * (1, 0)', 'angle((1, 0), (1, 1))', 'atan2(1, 1)'],

@@ -6,7 +6,7 @@ import { useTheme } from 'next-themes'
 import { ArrowUpRight, Moon, Search, Sun } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { Angles, GettingStarted, Keyboard, ReferenceIntro, Syntax, Types, Viewport } from './Guide'
+import { Angles, Functions, GettingStarted, Keyboard, ReferenceIntro, Syntax, Types, Viewport } from './Guide'
 import { Kbd } from './prose'
 import { Reference } from './Reference'
 import { TOC, type TocEntry } from './toc'
@@ -52,6 +52,7 @@ export function DocsApp() {
             <GettingStarted />
             <Syntax />
             <Types />
+            <Functions />
             <Angles />
             <section>
               <ReferenceIntro />

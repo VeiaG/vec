@@ -132,7 +132,7 @@ export const useStore = create<Store>((set, get) => ({
       if (i < 0) return {}
       const src = s.lines[i]
       // Rename `name = …` to an unused name so the copy doesn't collide.
-      const m = /^(\s*)([\p{L}_][\p{L}\p{N}_']*)(\s*=)/u.exec(src.text)
+      const m = /^(\s*)([\p{L}_][\p{L}\p{N}_']*)(\s*(?:\([^)]*\))?\s*=)/u.exec(src.text)
       const text = m ? src.text.replace(m[0], `${m[1]}${uniqueName(s.lines, m[2].replace(/\d+$/, ''))}${m[3]}`) : src.text
       const copy: Line = { ...src, id: newId(), text, color: nextColor(s.lines) }
       const lines = [...s.lines]
@@ -147,11 +147,11 @@ export const getDoc = (): Doc => {
   return { lines, angle, view, projection }
 }
 
-/** Names defined by `name = …` lines. */
+/** Names defined by `name = …` and `name(params) = …` lines. */
 export function definedNames(lines: Line[]): Set<string> {
   const out = new Set<string>()
   for (const l of lines) {
-    const m = /^\s*([\p{L}_][\p{L}\p{N}_']*)\s*=/u.exec(l.text)
+    const m = /^\s*([\p{L}_][\p{L}\p{N}_']*)\s*(?:\([^)]*\))?\s*=/u.exec(l.text)
     if (m) out.add(m[1])
   }
   return out

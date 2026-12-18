@@ -87,6 +87,10 @@ export function LineRow({ line, index, result, isLast }: Props) {
         <div className="flex w-8 shrink-0 justify-center pt-2">
           {drawable ? (
             <Swatch line={line} onToggle={() => patch(line.id, { visible: !line.visible })} />
+          ) : result?.fn ? (
+            <span className="mt-px font-serif text-sm text-muted-foreground italic" title="Function definition">
+              ƒ
+            </span>
           ) : null}
         </div>
 
@@ -123,6 +127,10 @@ export function LineRow({ line, index, result, isLast }: Props) {
                   <Plus /> slider {m}
                 </Button>
               ))}
+            </div>
+          ) : result?.fn ? (
+            <div className="mt-0.5 font-mono text-xs text-muted-foreground">
+              {`function · call it like ${result.name}(${result.fn.params.join(', ')})`}
             </div>
           ) : value && !result?.isSlider ? (
             <div className="mt-0.5">

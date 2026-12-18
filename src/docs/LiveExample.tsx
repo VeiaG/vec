@@ -243,6 +243,10 @@ function SheetRow({ row, result, color, inputRef, onChange, onKeyDown }: RowProp
         />
         {result?.error ? (
           <div className="mt-0.5 text-xs text-destructive">{result.error}</div>
+        ) : result?.fn ? (
+          <div className="mt-0.5 font-mono text-xs text-muted-foreground">
+            {`function · call it like ${result.name}(${result.fn.params.join(', ')})`}
+          </div>
         ) : value && !slider ? (
           <div className="mt-0.5">
             <ValueView value={value} />

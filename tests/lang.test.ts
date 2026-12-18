@@ -176,3 +176,62 @@ describe('fixes', () => {
     close(val(['pl = plane((0, 0, 1), -2)', 'reflect(point(1, 1, 0.5), pl)']), [1, 1, 3.5])
   })
 })
+
+describe('user functions', () => {
+  const err = (src: string[], i = src.length - 1) => run(src)[i].error ?? ''
+
+  it('defines and calls a function', () => {
+    close(val(['proj(a, b) = dot(a, b) / dot(b, b) * b', 'proj((2, 3), (1, 0))']), [2, 0])
+  })
+  it('works in any order and captures globals', () => {
+    close(val(['y = f(2)', 'f(x) = k * x + 1', 'k = 3'], 0), [7])
+  })
+  it('functions call functions', () => {
+    close(val(['sq(x) = x^2', 'hyp(a, b) = sqrt(sq(a) + sq(b))', 'hyp(3, 4)']), [5])
+  })
+  it('parameters shadow globals', () => {
+    close(val(['x = 100', 'f(x) = x + 1', 'f(1)']), [2])
+  })
+  it('zero-parameter functions', () => {
+    close(val(['two() = 2', 'two() * 3']), [6])
+  })
+  it('a function line has no value and is not a slider', () => {
+    const [r] = run(['f(x) = 2'])
+    expect(r.value).toBeUndefined()
+    expect(r.isSlider).toBe(false)
+    expect(r.fn).toEqual({ params: ['x'] })
+    expect(r.name).toBe('f')
+  })
+  it('reports arity errors with the signature', () => {
+    expect(err(['f(a, b) = a + b', 'f(1)'])).toMatch(/f\(\) takes 2 arguments, got 1 — f\(a, b\)/)
+  })
+  it('reports errors inside the body with the function name', () => {
+    expect(err(['f(v) = normalize(v)', 'f((0, 0))'])).toMatch(/^in f\(\): normalize/)
+  })
+  it('unknown functions are not offered as sliders', () => {
+    const r = run(['g(2)'])[0]
+    expect(r.error).toMatch(/unknown function 'g'/)
+    expect(r.missing).toBeUndefined()
+  })
+  it('unknown globals in a body are offered as sliders', () => {
+    expect(run(['f(x) = x * k'])[0].missing).toEqual(['k'])
+  })
+  it('detects recursion and cycles', () => {
+    expect(err(['f(x) = f(x)'])).toMatch(/refers to itself/)
+    expect(err(['f(x) = g(x)', 'g(x) = f(x)'], 0)).toMatch(/circular/)
+  })
+  it('using a function as a value or a value as a function is an error', () => {
+    expect(err(['f(x) = x', 'f + 1'])).toMatch(/'f' is a function — call it like f\(x\)/)
+    expect(err(['k = 2', 'k(1)'])).toMatch(/'k' is not a function/)
+  })
+  it('rejects duplicate and built-in parameter names', () => {
+    expect(err(['f(a, a) = a'])).toMatch(/appears twice/)
+    expect(err(['f(dot) = 1'])).toMatch(/clashes with the built-in/)
+  })
+  it('a call followed by = is not a definition', () => {
+    expect(err(['f(1) = 2'])).toMatch(/syntax error/)
+  })
+  it('a function line that fails to parse still owns its name', () => {
+    expect(err(['f(x) = x +', 'f(1)'])).toMatch(/depends on 'f', which has an error/)
+  })
+})

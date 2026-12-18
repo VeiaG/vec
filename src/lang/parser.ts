@@ -205,17 +205,54 @@ function describe(t: Token): string {
 }
 
 export interface ParsedLine {
-  /** Defined name, if the line has the form `name = expr`. */
+  /** Defined name, if the line has the form `name = expr` or `name(a, b) = expr`. */
   name?: string
+  /** Parameter names when the line defines a function: `f(a, b) = expr`. */
+  params?: string[]
   expr: Node
 }
 
-/** Parse one sidebar line: either `name = expr` or a bare expression. */
+const isOp = (t: Token | undefined, text: string) => t?.type === 'op' && t.text === text
+
+/**
+ * If the tokens start with a function head `name(p1, p2, …) =`, return the
+ * parameter names and the index after '='. Anything else (e.g. the call
+ * `f(1, 2)` or `f(x) + 1`) is left to the expression parser.
+ */
+function functionHead(toks: Token[]): { params: string[]; next: number } | null {
+  if (toks[0].type !== 'ident' || !isOp(toks[1], '(')) return null
+  const params: string[] = []
+  let i = 2
+  if (!isOp(toks[i], ')')) {
+    for (;;) {
+      if (toks[i]?.type !== 'ident') return null
+      params.push(toks[i].text)
+      i++
+      if (isOp(toks[i], ',')) i++
+      else break
+    }
+  }
+  if (!isOp(toks[i], ')') || !isOp(toks[i + 1], '=')) return null
+  const seen = new Set<string>()
+  for (const [k, p] of params.entries()) {
+    if (seen.has(p)) throw new ParseError(`parameter '${p}' appears twice`, toks[2 + 2 * k].pos)
+    seen.add(p)
+  }
+  return { params, next: i + 2 }
+}
+
+/** Parse one sidebar line: `name = expr`, `name(a, b) = expr`, or a bare expression. */
 export function parseLine(src: string): ParsedLine {
   const toks = tokenize(src)
   let name: string | undefined
+  let params: string[] | undefined
   let start = 0
-  if (toks[0].type === 'ident' && toks[1]?.type === 'op' && toks[1].text === '=') {
+  const head = functionHead(toks)
+  if (head) {
+    name = toks[0].text
+    params = head.params
+    start = head.next
+  } else if (toks[0].type === 'ident' && isOp(toks[1], '=')) {
     name = toks[0].text
     start = 2
   }
@@ -229,7 +266,34 @@ export function parseLine(src: string): ParsedLine {
     if (rest.type === 'op' && rest.text === '=') throw new ParseError("only one '=' is allowed, as in `name = value`", rest.pos)
     throw new ParseError(`unexpected ${describe(rest)}`, rest.pos)
   }
-  return { name, expr }
+  return { name, params, expr }
+}
+
+/** Names of all functions an expression calls. */
+export function calledNames(n: Node, out = new Set<string>()): Set<string> {
+  switch (n.type) {
+    case 'call':
+      out.add(n.callee)
+      n.args.forEach((a) => calledNames(a, out))
+      break
+    case 'unary':
+      calledNames(n.arg, out)
+      break
+    case 'binary':
+      calledNames(n.left, out)
+      calledNames(n.right, out)
+      break
+    case 'tuple':
+      n.items.forEach((a) => calledNames(a, out))
+      break
+    case 'matrix':
+      n.rows.forEach((r) => r.forEach((a) => calledNames(a, out)))
+      break
+    case 'member':
+      calledNames(n.object, out)
+      break
+  }
+  return out
 }
 
 /** All variable names an expression refers to (function names excluded). */

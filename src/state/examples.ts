@@ -57,4 +57,18 @@ export const EXAMPLES: Example[] = [
       'T * point(1, 0)',
     ],
   },
+  {
+    title: 'Your own functions',
+    lines: [
+      '// f(params) = expression defines a function',
+      'proj(a, b) = dot(a, b) / dot(b, b) * b',
+      'perp(a, b) = a - proj(a, b)',
+      'R(a) = rotZ(a)',
+      't = 30',
+      'v = (2, 1, 1)',
+      'u = R(t) * (1, 0, 0)',
+      'p = proj(v, u)',
+      'arrow(point(p), perp(v, u))',
+    ],
+  },
 ]
