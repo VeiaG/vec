@@ -1,5 +1,5 @@
 {
-  "name": "vector-playground",
+  "name": "vec",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "vitest run",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "start": "node server/index.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
@@ -17,8 +18,10 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
+    "@hono/node-server": "^2.1.13",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "hono": "^5.0.3",
     "lucide-react": "^1.94.0",
     "next-themes": "^0.4.6",
     "react": "^19.3.1",

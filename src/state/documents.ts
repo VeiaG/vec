@@ -37,7 +37,7 @@ export async function renameGraph(id: string, name: string) {
   if (id === useStore.getState().docId) {
     // The autosave picks the new name up together with the content.
     useStore.setState({ docName: clean })
-    document.title = `${clean} — Vector Playground`
+    document.title = `${clean} — Vec`
     return
   }
   const rec = await getRecord<SDoc>(id)
@@ -100,7 +100,7 @@ export async function importGraph(file: File) {
   } catch {
     throw new Error('Not a JSON file')
   }
-  if (parsed?.format !== 'vector-playground' || !deserialize(parsed.data)) throw new Error('Not a Vector Playground graph')
+  if (parsed?.format !== 'vector-playground' || !deserialize(parsed.data)) throw new Error('Not a Vec graph')
   const rec = newRecord(await freeName(String(parsed.name || 'Imported graph')), parsed.data)
   await putRecord(rec)
   await switchTo(rec)

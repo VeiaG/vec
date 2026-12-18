@@ -96,7 +96,7 @@ export function GraphMenu() {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-60">
           <DropdownMenuGroup>
-            <DropdownMenuLabel>Vector Playground</DropdownMenuLabel>
+            <DropdownMenuLabel>Vec</DropdownMenuLabel>
             <DropdownMenuItem onClick={() => setNewOpen(true)}>
               <FilePlus2 /> New graph…
             </DropdownMenuItem>
@@ -145,7 +145,7 @@ export function GraphMenu() {
               ))}
             </DropdownMenuSubContent>
           </DropdownMenuSub>
-          <DropdownMenuItem onClick={() => window.open('/docs.html', '_blank')}>
+          <DropdownMenuItem onClick={() => window.open('/docs', '_blank')}>
             <GraduationCap /> Documentation
           </DropdownMenuItem>
 

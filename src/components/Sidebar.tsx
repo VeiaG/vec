@@ -59,7 +59,7 @@ export function Sidebar({ result }: { result: DocResult }) {
         </ToggleGroup>
 
         <IconTip label="Documentation">
-          <Button variant="ghost" size="icon-sm" aria-label="Documentation" render={<a href="/docs.html" target="_blank" rel="noopener" />} nativeButton={false}>
+          <Button variant="ghost" size="icon-sm" aria-label="Documentation" render={<a href="/docs" target="_blank" rel="noopener" />} nativeButton={false}>
             <CircleHelp />
           </Button>
         </IconTip>

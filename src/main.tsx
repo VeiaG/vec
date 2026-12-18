@@ -1,27 +1,10 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import { ThemeProvider } from 'next-themes'
-import '@fontsource-variable/geist-mono'
-import './index.css'
-import App from './App.tsx'
-import { ErrorBoundary } from '@/components/ErrorBoundary'
-import { Toaster } from '@/components/ui/sonner'
-import { TooltipProvider } from '@/components/ui/tooltip'
-import { loadInitial, startAutosave } from '@/state/persist'
+// Single entry point. The app is one SPA; the path picks what to load:
+//   /docs, /docs/<page>#<section>   documentation
+//   /g/<id>                          a graph (anything else opens the last graph)
+// Each part is loaded on demand, so the docs don't pull in the 3D viewport and vice versa.
 
-// Open a graph (shared link → last open → most recent → new) before the first render.
-loadInitial().then(() => {
-  startAutosave()
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-        <TooltipProvider>
-          <ErrorBoundary>
-            <App />
-          </ErrorBoundary>
-          <Toaster position="bottom-center" />
-        </TooltipProvider>
-      </ThemeProvider>
-    </StrictMode>,
-  )
-})
+// Old documentation URL (/docs.html#<anchor>) → /docs#<anchor>; the docs then canonicalise it.
+if (location.pathname === '/docs.html') history.replaceState(null, '', `/docs${location.hash}`)
+
+const isDocs = location.pathname === '/docs' || location.pathname.startsWith('/docs/')
+void (isDocs ? import('./docs/docsMain') : import('./appMain'))

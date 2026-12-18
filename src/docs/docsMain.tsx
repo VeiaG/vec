@@ -1,4 +1,4 @@
-// Entry point of the documentation page (/docs.html). It shares the app's
+// Documentation (/docs/…). It shares the app's
 // stylesheet and theme, but never touches the app's document storage.
 
 import { StrictMode } from 'react'

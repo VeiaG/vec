@@ -1,6 +1,7 @@
 // Documentation layout: header, a sticky table of contents with search, and
-// the content column. Each top-level section is its own page, chosen by the
-// URL hash: `#<anchor>` opens the page that anchor is on and scrolls to it.
+// the content column. Each top-level section is its own page at /docs/<page>;
+// a section within it is the hash: /docs/<page>#<section>. In-page links are
+// plain `#<anchor>` hrefs: a click handler turns them into the canonical URL.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTheme } from 'next-themes'
@@ -13,7 +14,8 @@ import { Kbd } from './prose'
 import { Reference } from './Reference'
 import { PAGES, pageOf, TOC, type TocEntry } from './toc'
 
-const PLAYGROUND = import.meta.env.BASE_URL
+const PLAYGROUND = '/'
+const DOCS = '/docs'
 
 const PAGE_CONTENT: Record<string, () => ReactNode> = {
   'getting-started': () => (
@@ -36,12 +38,30 @@ const PAGE_CONTENT: Record<string, () => ReactNode> = {
   keyboard: () => <Keyboard />,
 }
 
-const currentAnchor = () => decodeURIComponent(location.hash.slice(1)) || PAGES[0].id
+/** The anchor the URL points at: the section in the hash, else the page in the path. */
+function currentAnchor(): string {
+  const hash = decodeURIComponent(location.hash.slice(1))
+  if (hash) return hash
+  const page = decodeURIComponent(location.pathname.slice(DOCS.length).replace(/^\/+|\/+$/g, ''))
+  return page || PAGES[0].id
+}
+
+/** Canonical URL of an anchor: /docs/<page> for a page, /docs/<page>#<section> for a heading. */
+export function docsUrl(id: string): string {
+  const page = pageOf(id)
+  const base = page === PAGES[0].id ? DOCS : `${DOCS}/${page}`
+  return page === id ? base : `${base}#${id}`
+}
+
+const NAV = 'vec-docs-nav'
 
 /** Go to an anchor (a page id or a heading on any page); adds a history entry so Back works. */
 function go(id: string) {
   if (currentAnchor() === id) scrollToAnchor(id, true)
-  else location.hash = id
+  else {
+    history.pushState(null, '', docsUrl(id))
+    dispatchEvent(new Event(NAV))
+  }
 }
 
 function scrollToAnchor(id: string, smooth = false) {
@@ -58,16 +78,39 @@ export function DocsApp() {
   const active = useScrollSpy(page)
 
   useEffect(() => {
-    const onHash = () => setAnchor(currentAnchor())
-    window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
+    const sync = () => {
+      const a = currentAnchor()
+      const url = docsUrl(a)
+      if (location.pathname + location.hash !== url) history.replaceState(null, '', url)
+      setAnchor(a)
+    }
+    // `#anchor` links anywhere in the docs go through go(), keeping URLs canonical.
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      const a = (e.target as Element).closest?.('a')
+      const href = a?.getAttribute('href')
+      if (!href?.startsWith('#') || href.length < 2 || a?.target) return
+      e.preventDefault()
+      go(decodeURIComponent(href.slice(1)))
+    }
+    sync()
+    addEventListener('popstate', sync)
+    addEventListener('hashchange', sync)
+    addEventListener(NAV, sync)
+    document.addEventListener('click', onClick)
+    return () => {
+      removeEventListener('popstate', sync)
+      removeEventListener('hashchange', sync)
+      removeEventListener(NAV, sync)
+      document.removeEventListener('click', onClick)
+    }
   }, [])
 
   // The content is rendered by script, so scroll to the anchor ourselves once its page is in.
   useLayoutEffect(() => scrollToAnchor(anchor), [anchor])
 
   useEffect(() => {
-    document.title = `${PAGES.find((p) => p.id === page)?.title ?? 'Docs'} · Vector Playground docs`
+    document.title = `${PAGES.find((p) => p.id === page)?.title ?? 'Docs'} · Vec docs`
   }, [page])
 
   const i = PAGES.findIndex((p) => p.id === page)
@@ -79,8 +122,8 @@ export function DocsApp() {
       <header className="sticky top-0 z-20 h-14 border-b bg-background/85 backdrop-blur">
         <div className="mx-auto flex h-full max-w-[1400px] items-center gap-3 px-4">
           <a href={PLAYGROUND} className="flex items-center gap-2 font-semibold tracking-tight">
-            <img src={`${PLAYGROUND}favicon.svg`} alt="" className="size-5" />
-            Vector Playground
+            <img src="/favicon.svg" alt="" className="size-5" />
+            Vec
           </a>
           <span className="text-muted-foreground">/</span>
           <span className="text-muted-foreground">Docs</span>
@@ -114,7 +157,12 @@ export function DocsApp() {
 function PageLink({ to, dir }: { to: { id: string; title: string }; dir: 'prev' | 'next' }) {
   return (
     <a
-      href={`#${to.id}`}
+      href={docsUrl(to.id)}
+      onClick={(e) => {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return
+        e.preventDefault()
+        go(to.id)
+      }}
       className={cn(
         'group flex flex-col gap-0.5 rounded-lg border px-4 py-3 transition-colors hover:bg-muted/60',
         dir === 'next' && 'col-start-2 items-end text-right',
@@ -133,7 +181,7 @@ function PageLink({ to, dir }: { to: { id: string; title: string }; dir: 'prev' 
 function Hero() {
   return (
     <div className="mb-14">
-      <h1 className="text-4xl font-semibold tracking-tight">Vector Playground</h1>
+      <h1 className="text-4xl font-semibold tracking-tight">Vec</h1>
       <p className="mt-3 text-lg leading-8 text-muted-foreground">
         A Desmos-style sketchpad for vectors and linear algebra: write definitions, get a live 2D or 3D picture. This page covers the
         language, every built-in function, and the viewport.
@@ -305,7 +353,7 @@ const ENTRY_CLASS: Record<TocEntry['level'], string> = {
 function TocLink({ e, current, pageLabel, className }: { e: TocEntry; current: boolean; pageLabel?: boolean; className?: string }) {
   return (
     <a
-      href={`#${e.id}`}
+      href={docsUrl(e.id)}
       data-id={e.id}
       data-page={PAGES.find((p) => p.id === e.page)?.title}
       onClick={(ev) => {

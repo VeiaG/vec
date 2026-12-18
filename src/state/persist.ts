@@ -137,7 +137,7 @@ export function showRecord(rec: DocRecord<SDoc>) {
   const doc = deserialize(rec.data) ?? { lines: makeLines(['']), angle: 'deg', view: 'auto', projection: 'persp' }
   useStore.setState({ ...doc, docId: rec.id, docName: rec.name, focusId: null })
   localStorage.setItem(CURRENT_KEY, rec.id)
-  document.title = `${rec.name} — Vector Playground`
+  document.title = `${rec.name} — Vec`
 }
 
 /**
@@ -156,7 +156,7 @@ function parseHash(hash: string): { id?: string; data?: string } {
 
 /**
  * Pick the graph to open at startup:
- * the id in the hash if it is one of our graphs; else shared data in the hash,
+ * the id in the path (/g/<id>) if it is one of our graphs; else shared data in the hash,
  * imported as a new graph; otherwise the last open graph, else the most recent,
  * else a fresh one. Also migrates the pre-IndexedDB single document.
  */
@@ -164,12 +164,14 @@ export async function loadInitial(): Promise<void> {
   const records = await listRecords<SDoc>()
 
   const hash = location.hash.replace(/^#/, '')
+  // Graphs live at /g/<id>; a hash carries shared data (#s=…) or an old-style id.
+  const pathId = /^\/g\/([^/?#]+)/.exec(location.pathname)?.[1]
+  const link = { ...parseHash(hash), ...(pathId ? { id: decodeURIComponent(pathId) } : {}) }
 
   if (records.length === 0) {
     // First run with IndexedDB: adopt the old single document. An old-style hash
     // (no id) is that same document, possibly newer, so prefer it and don't import it twice.
     let data: SDoc | null = null
-    const link = parseHash(hash)
     if (link.data && !link.id) data = await decodeHash(link.data)
     if (!data) {
       try {
@@ -190,8 +192,7 @@ export async function loadInitial(): Promise<void> {
   const currentId = localStorage.getItem(CURRENT_KEY)
   const current = records.find((r) => r.id === currentId) ?? records[0]
 
-  if (hash) {
-    const link = parseHash(hash)
+  if (hash || pathId) {
     const own = link.id ? records.find((r) => r.id === link.id) : undefined
     if (own) {
       showRecord(own)
@@ -232,21 +233,23 @@ async function saveCurrent() {
   useStore.setState((st) => ({ listVersion: st.listVersion + 1 }))
 }
 
-/** The address bar shows just `#<graph id>`; the content goes into a link only on Share. */
-function updateHash() {
+/** The address bar shows just `/g/<graph id>`; the content goes into a link only on Share. */
+function updateUrl() {
   const id = useStore.getState().docId
-  if (id && location.hash !== `#${id}`) history.replaceState(null, '', `#${id}`)
+  if (!id) return
+  const want = `/g/${encodeURIComponent(id)}`
+  if (location.pathname !== want || location.hash) history.replaceState(null, '', want)
 }
 
 /** Debounced save to IndexedDB whenever the open graph changes. */
 export function startAutosave(): () => void {
-  updateHash()
+  updateUrl()
   // Best effort: write pending edits when the tab goes away.
   addEventListener('pagehide', () => void flushSave())
   return useStore.subscribe((s, prev) => {
     if (s.docId !== prev.docId) {
       // Switched graphs: nothing to save, just point the URL at the new one.
-      updateHash()
+      updateUrl()
       return
     }
     const changed =
@@ -260,5 +263,5 @@ export function startAutosave(): () => void {
 
 /** A link carrying the whole open graph; opening it imports a copy. The address bar is left alone. */
 export async function shareUrl(): Promise<string> {
-  return `${location.origin}${location.pathname}#s=${await encodeDoc(getDoc())}`
+  return `${location.origin}/#s=${await encodeDoc(getDoc())}`
 }
