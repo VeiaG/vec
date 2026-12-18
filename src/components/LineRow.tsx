@@ -1,20 +1,15 @@
 import { useEffect, useRef } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Axis3d, Check, GripVertical, MoreHorizontal, Plus, Trash2, X } from 'lucide-react'
+import { Axis3d, Check, GripVertical, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { LineResult } from '@/lang/evaluate'
 import { spaceDim } from '@/lang/values'
 import { PALETTE, useStore, type Line } from '@/state/store'
 import { cn } from '@/lib/utils'
+import { LineMenuItems } from './LineMenu'
 import { SliderRow } from './SliderRow'
 import { ValueView } from './ValueView'
 
@@ -67,114 +62,99 @@ export function LineRow({ line, index, result, isLast }: Props) {
   const isNote = result?.isNote && line.text.trim() !== ''
 
   return (
-    <div
-      ref={setNodeRef}
-      style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={cn(
-        'group relative flex border-b border-border bg-background',
-        isDragging && 'z-10 opacity-80 shadow-lg',
-      )}
-    >
-      {/* Gutter: index + drag handle */}
-      <div
-        ref={setActivatorNodeRef}
-        {...attributes}
-        {...listeners}
-        className="flex w-7 shrink-0 cursor-grab touch-none flex-col items-center bg-muted/40 pt-2.5 text-[10px] text-muted-foreground select-none active:cursor-grabbing"
-        title="Drag to reorder"
+    <ContextMenu>
+      <ContextMenuTrigger
+        render={<div ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} />}
+        className={cn(
+          'group relative flex border-b border-border bg-background select-text data-popup-open:bg-muted/40',
+          isDragging && 'z-10 opacity-80 shadow-lg',
+        )}
       >
-        <span className="group-hover:hidden">{index + 1}</span>
-        <GripVertical className="hidden size-3.5 group-hover:block" />
-      </div>
+        {/* Gutter: index + drag handle */}
+        <div
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          className="flex w-7 shrink-0 cursor-grab touch-none flex-col items-center bg-muted/40 pt-2.5 text-[10px] text-muted-foreground select-none active:cursor-grabbing"
+          title="Drag to reorder"
+        >
+          <span className="group-hover:hidden">{index + 1}</span>
+          <GripVertical className="hidden size-3.5 group-hover:block" />
+        </div>
 
-      {/* Color swatch doubles as the visibility checkbox; the color is picked from a popover. */}
-      <div className="flex w-8 shrink-0 justify-center pt-2">
-        {drawable ? (
-          <Swatch line={line} onToggle={() => patch(line.id, { visible: !line.visible })} />
-        ) : null}
-      </div>
+        {/* Color swatch doubles as the visibility checkbox; the color is picked from a popover. */}
+        <div className="flex w-8 shrink-0 justify-center pt-2">
+          {drawable ? (
+            <Swatch line={line} onToggle={() => patch(line.id, { visible: !line.visible })} />
+          ) : null}
+        </div>
 
-      <div className="min-w-0 flex-1 py-1.5 pr-2">
-        <input
-          ref={inputRef}
-          value={line.text}
-          spellCheck={false}
-          autoComplete="off"
-          placeholder={isLast ? 'type a definition, e.g. v = (1, 2, 3)' : ''}
-          onChange={(e) => setText(line.id, e.target.value)}
-          onKeyDown={onKeyDown}
-          className={cn(
-            'w-full bg-transparent font-mono text-sm outline-none placeholder:text-muted-foreground/50',
-            isNote && 'text-muted-foreground italic',
-          )}
-        />
-        {result?.error ? (
-          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-destructive">
-            <span>{result.error}</span>
-            {result.missing?.map((m) => (
-              <Button
-                key={m}
-                variant="outline"
-                size="xs"
-                className="h-5 px-1.5 text-[11px]"
-                onClick={() => insertAfter(line.id, `${m} = 1`)}
-              >
-                <Plus /> slider {m}
-              </Button>
-            ))}
-          </div>
-        ) : value && !result?.isSlider ? (
-          <div className="mt-0.5">
-            <ValueView value={value} />
-          </div>
-        ) : null}
-        {result?.isSlider && value?.kind === 'scalar' && result.name ? (
-          <SliderRow line={line} name={result.name} value={value.v} />
-        ) : null}
-      </div>
+        <div className="min-w-0 flex-1 py-1.5 pr-2">
+          <input
+            ref={inputRef}
+            value={line.text}
+            spellCheck={false}
+            autoComplete="off"
+            placeholder={isLast ? 'type a definition, e.g. v = (1, 2, 3)' : ''}
+            onChange={(e) => setText(line.id, e.target.value)}
+            onKeyDown={onKeyDown}
+            onContextMenuCapture={(e) => {
+              // With text selected, keep the browser's own menu (copy / paste).
+              const el = e.currentTarget
+              if (el.selectionStart !== el.selectionEnd) e.stopPropagation()
+            }}
+            className={cn(
+              'w-full bg-transparent font-mono text-sm outline-none placeholder:text-muted-foreground/50',
+              isNote && 'text-muted-foreground italic',
+            )}
+          />
+          {result?.error ? (
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-destructive">
+              <span>{result.error}</span>
+              {result.missing?.map((m) => (
+                <Button
+                  key={m}
+                  variant="outline"
+                  size="xs"
+                  className="h-5 px-1.5 text-[11px]"
+                  onClick={() => insertAfter(line.id, `${m} = 1`)}
+                >
+                  <Plus /> slider {m}
+                </Button>
+              ))}
+            </div>
+          ) : value && !result?.isSlider ? (
+            <div className="mt-0.5">
+              <ValueView value={value} />
+            </div>
+          ) : null}
+          {result?.isSlider && value?.kind === 'scalar' && result.name ? (
+            <SliderRow line={line} name={result.name} value={value.v} />
+          ) : null}
+        </div>
 
-      {/* Row actions */}
-      <div className="absolute top-1.5 right-1 flex items-start gap-0.5 rounded-md bg-background/90 [&>*:not([data-keep])]:opacity-0 group-focus-within:[&>*]:opacity-100 group-hover:[&>*]:opacity-100">
-        {isMatrixWithBasis ? (
-          <Button
-            data-keep={line.showBasis ? '' : undefined}
-            variant={line.showBasis ? 'secondary' : 'ghost'}
-            size="icon-xs"
-            title="Show how this matrix transforms the basis vectors"
-            onClick={() => patch(line.id, { showBasis: !line.showBasis, visible: true })}
-          >
-            <Axis3d />
+        {/* Row actions */}
+        <div className="absolute top-1.5 right-1 flex items-start gap-0.5 rounded-md bg-background/90 [&>*:not([data-keep])]:opacity-0 group-focus-within:[&>*]:opacity-100 group-hover:[&>*]:opacity-100">
+          {isMatrixWithBasis ? (
+            <Button
+              data-keep={line.showBasis ? '' : undefined}
+              variant={line.showBasis ? 'secondary' : 'ghost'}
+              size="icon-xs"
+              title="Show how this matrix transforms the basis vectors"
+              onClick={() => patch(line.id, { showBasis: !line.showBasis, visible: true })}
+            >
+              <Axis3d />
+            </Button>
+          ) : null}
+          <Button variant="ghost" size="icon-xs" aria-label="Delete line" onClick={() => remove(line.id)}>
+            <X />
           </Button>
-        ) : null}
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Line menu" />}>
-            <MoreHorizontal />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-44">
-            <DropdownMenuItem onClick={() => insertAfter(line.id)}>Insert line below</DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={index === 0}
-              onClick={() => useStore.getState().move(index, index - 1)}
-            >
-              Move up
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={isLast}
-              onClick={() => useStore.getState().move(index, index + 1)}
-            >
-              Move down
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={() => remove(line.id)}>
-              <Trash2 /> Delete
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <Button variant="ghost" size="icon-xs" aria-label="Delete line" onClick={() => remove(line.id)}>
-          <X />
-        </Button>
-      </div>
-    </div>
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent className="w-52">
+        <LineMenuItems id={line.id} result={result} />
+      </ContextMenuContent>
+    </ContextMenu>
   )
 }
 

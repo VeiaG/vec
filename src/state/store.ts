@@ -21,11 +21,14 @@ export interface Line {
 }
 
 export type ViewMode = 'auto' | '2d' | '3d'
+/** 3D projection. 'ortho' is reached from the view cube or the menu. */
+export type Projection = 'persp' | 'ortho'
 
 export interface Doc {
   lines: Line[]
   angle: AngleMode
   view: ViewMode
+  projection: Projection
 }
 
 // Colors chosen to read well on both light and dark backgrounds.
@@ -61,6 +64,8 @@ interface Store extends Doc {
   patch: (id: string, p: Partial<Line>) => void
   setAngle: (a: AngleMode) => void
   setView: (v: ViewMode) => void
+  setProjection: (p: Projection) => void
+  duplicate: (id: string) => void
   focus: (id: string | null, caret?: 'start' | 'end') => void
 }
 
@@ -68,6 +73,7 @@ export const useStore = create<Store>((set, get) => ({
   lines: [],
   angle: 'deg',
   view: 'auto',
+  projection: 'persp',
   focusId: null,
   focusCaret: 'end',
 
@@ -104,10 +110,40 @@ export const useStore = create<Store>((set, get) => ({
   patch: (id, p) => set((s) => ({ lines: s.lines.map((l) => (l.id === id ? { ...l, ...p } : l)) })),
   setAngle: (angle) => set({ angle }),
   setView: (view) => set({ view }),
+  setProjection: (projection) => set({ projection }),
+  duplicate: (id) =>
+    set((s) => {
+      const i = s.lines.findIndex((l) => l.id === id)
+      if (i < 0) return {}
+      const src = s.lines[i]
+      // Rename `name = …` to an unused name so the copy doesn't collide.
+      const m = /^(\s*)([\p{L}_][\p{L}\p{N}_']*)(\s*=)/u.exec(src.text)
+      const text = m ? src.text.replace(m[0], `${m[1]}${uniqueName(s.lines, m[2].replace(/\d+$/, ''))}${m[3]}`) : src.text
+      const copy: Line = { ...src, id: newId(), text, color: nextColor(s.lines) }
+      const lines = [...s.lines]
+      lines.splice(i + 1, 0, copy)
+      return { lines, focusId: copy.id, focusCaret: 'end' as const }
+    }),
   focus: (focusId, focusCaret = 'end') => set({ focusId, focusCaret }),
 }))
 
 export const getDoc = (): Doc => {
-  const { lines, angle, view } = useStore.getState()
-  return { lines, angle, view }
+  const { lines, angle, view, projection } = useStore.getState()
+  return { lines, angle, view, projection }
+}
+
+/** Names defined by `name = …` lines. */
+export function definedNames(lines: Line[]): Set<string> {
+  const out = new Set<string>()
+  for (const l of lines) {
+    const m = /^\s*([\p{L}_][\p{L}\p{N}_']*)\s*=/u.exec(l.text)
+    if (m) out.add(m[1])
+  }
+  return out
+}
+
+/** First free name of the form base1, base2, … */
+export function uniqueName(lines: Line[], base: string): string {
+  const used = definedNames(lines)
+  for (let i = 1; ; i++) if (!used.has(`${base}${i}`)) return `${base}${i}`
 }

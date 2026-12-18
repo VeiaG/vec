@@ -19,6 +19,7 @@ interface SDoc {
   l: SLine[]
   a?: 'rad'
   m?: '2d' | '3d'
+  p?: 'ortho'
 }
 
 function serialize(doc: Doc): SDoc {
@@ -33,6 +34,7 @@ function serialize(doc: Doc): SDoc {
     }),
     ...(doc.angle === 'rad' ? { a: 'rad' as const } : {}),
     ...(doc.view !== 'auto' ? { m: doc.view } : {}),
+    ...(doc.projection === 'ortho' ? { p: 'ortho' as const } : {}),
   }
 }
 
@@ -49,7 +51,7 @@ function deserialize(raw: unknown): Doc | null {
       ...(Array.isArray(s.s) && s.s.every(Number.isFinite) ? { slider: { min: s.s[0], max: s.s[1], step: s.s[2] } } : {}),
       ...(s.b ? { showBasis: true } : {}),
     }))
-  return { lines, angle: d.a === 'rad' ? 'rad' : 'deg', view: d.m === '2d' || d.m === '3d' ? d.m : 'auto' }
+  return { lines, angle: d.a === 'rad' ? 'rad' : 'deg', view: d.m === '2d' || d.m === '3d' ? d.m : 'auto', projection: d.p === 'ortho' ? 'ortho' : 'persp' }
 }
 
 // ── base64url + deflate ──
@@ -98,7 +100,7 @@ export async function loadInitialDoc(): Promise<Doc> {
   } catch {
     /* corrupted storage — fall through */
   }
-  return { lines: makeLines(EXAMPLES[0].lines), angle: 'deg', view: 'auto' }
+  return { lines: makeLines(EXAMPLES[0].lines), angle: 'deg', view: 'auto', projection: 'persp' }
 }
 
 let timer: number | undefined
@@ -112,7 +114,7 @@ export function startAutosave(): () => void {
     history.replaceState(null, '', `#${hash}`)
   }
   const unsub = useStore.subscribe((s, prev) => {
-    if (s.lines === prev.lines && s.angle === prev.angle && s.view === prev.view) return
+    if (s.lines === prev.lines && s.angle === prev.angle && s.view === prev.view && s.projection === prev.projection) return
     clearTimeout(timer)
     timer = window.setTimeout(save, 250)
   })

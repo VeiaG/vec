@@ -128,7 +128,7 @@ function ExamplesMenu() {
           {EXAMPLES.map((ex) => (
           <DropdownMenuItem
             key={ex.title}
-            onClick={() => useStore.getState().setDoc({ lines: makeLines(ex.lines), angle: 'deg', view: 'auto' })}
+            onClick={() => useStore.getState().setDoc({ lines: makeLines(ex.lines), angle: 'deg', view: 'auto', projection: 'persp' })}
           >
             {ex.title}
           </DropdownMenuItem>
@@ -137,7 +137,7 @@ function ExamplesMenu() {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          onClick={() => useStore.getState().setDoc({ lines: makeLines(['']), angle: useStore.getState().angle, view: 'auto' })}
+          onClick={() => useStore.getState().setDoc({ lines: makeLines(['']), angle: useStore.getState().angle, view: 'auto', projection: 'persp' })}
         >
           Clear all
         </DropdownMenuItem>

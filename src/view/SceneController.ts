@@ -23,8 +23,18 @@ import {
 import { buildGrid, gridKey, niceStep, type GridParams } from './grid'
 import { LabelLayer } from './labels'
 import { buildItem, sceneExtent, type Drawn, type SceneItem } from './objects'
+import { faceAngles, ViewCube, type Face } from './viewCube'
 
 export type Mode = '2d' | '3d'
+export type Projection = 'persp' | 'ortho'
+type GridPlane = 'xy' | 'xz' | 'yz'
+
+/** World axes spanned by each grid plane, and the rotation from the grid's local XY into it. */
+const PLANES: Record<GridPlane, { axes: [number, number]; basis: THREE.Matrix4 }> = {
+  xy: { axes: [0, 1], basis: new THREE.Matrix4() },
+  xz: { axes: [0, 2], basis: new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0)) },
+  yz: { axes: [1, 2], basis: new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0)) },
+}
 
 interface CamState {
   target: THREE.Vector3
@@ -37,7 +47,8 @@ interface CamState {
 interface Anim {
   t0: number
   dur: number
-  to: Mode
+  /** Set for 2D ⇄ 3D transitions; camera-only moves (view cube, projection) leave it out. */
+  to?: Mode
   a: CamState
   b: CamState
 }
@@ -57,6 +68,8 @@ function tickText(x: number): string {
 
 export class SceneController {
   onHover?: (id: string | null, x: number, y: number) => void
+  /** Fired when the controller itself changes the projection (e.g. a view-cube click). */
+  onProjectionChange?: (p: Projection) => void
 
   private container: HTMLElement
   private renderer: THREE.WebGLRenderer
@@ -77,6 +90,10 @@ export class SceneController {
   private anim: Anim | null = null
   private pendingMode: Mode | null = null
   private last3d = { ...DEFAULT_3D }
+  /** 3D "orthographic" is a perspective camera with a tiny FOV far away: visually parallel, and it animates smoothly. */
+  private projection: Projection = 'persp'
+  private cube: ViewCube
+  private gridPlane: GridPlane = 'xy'
 
   private itemsRoot = new THREE.Group()
   private drawn = new Map<string, Drawn>()
@@ -105,6 +122,8 @@ export class SceneController {
     this.renderer.domElement.className = 'absolute inset-0 size-full outline-none'
     container.appendChild(this.renderer.domElement)
     this.labels = new LabelLayer(container)
+    this.cube = new ViewCube(container)
+    this.cube.onPick = (f) => this.snapTo(f)
 
     // Math convention: Z is up.
     this.persp = new THREE.PerspectiveCamera(FOV_3D, 1, 0.01, 5000)
@@ -182,6 +201,7 @@ export class SceneController {
       this.pendingMode = mode
       return
     }
+    if (this.mode === mode) return
     if (this.mode === null || !animate) {
       this.mode = mode
       this.ctrl3.enabled = mode === '3d'
@@ -193,7 +213,66 @@ export class SceneController {
     this.ctrl3.enabled = this.ctrl2.enabled = false
   }
 
+  setProjection(p: Projection, animate = true) {
+    if (p === this.projection) return
+    this.projection = p
+    // In 2D (or mid-transition) the new FOV is picked up by the next move into 3D.
+    if (this.mode !== '3d' || this.anim) return
+    if (!animate) {
+      this.applyCam(this.persp, { ...this.perspState(), fov: this.fov3 })
+      this.finish3D(this.ctrl3.target.clone())
+      return
+    }
+    const a = this.perspState()
+    this.startAnim({ a, b: { ...a, target: a.target.clone(), fov: this.fov3 } }, 600)
+  }
+
+  /** Look straight at a face of the view cube, switching to orthographic. */
+  snapTo(face: Face) {
+    if (this.mode !== '3d' || this.anim) return
+    const a = this.perspState()
+    const { theta, phi } = faceAngles(face)
+    if (this.projection !== 'ortho') {
+      this.projection = 'ortho'
+      this.onProjectionChange?.('ortho')
+    }
+    this.startAnim({ a, b: { target: a.target.clone(), theta, phi: nearestAngle(phi, a.phi), fov: FOV_FLAT, height: a.height } }, 700)
+  }
+
+  /** Id of the object under a pixel (relative to the viewport), if any. */
+  pick(x: number, y: number): string | null {
+    const ctx = this.frameCtx()
+    let best: string | null = null
+    let bestD = 9
+    for (const [id, d] of this.drawn) {
+      const dist = d.hit(ctx, x, y)
+      if (dist < bestD) {
+        bestD = dist
+        best = id
+      }
+    }
+    return best
+  }
+
+  /** World point under a pixel on the current grid plane, rounded to the minor grid step. */
+  worldAt(x: number, y: number): number[] | null {
+    const ctx = this.frameCtx()
+    this.raycaster.setFromCamera(new THREE.Vector2((x / this.w) * 2 - 1, -(y / this.h) * 2 + 1), ctx.camera)
+    const n = new THREE.Vector3(0, 0, 1).applyMatrix4(PLANES[this.gridPlane].basis)
+    const hit = this.raycaster.ray.intersectPlane(new THREE.Plane(n, 0), new THREE.Vector3())
+    if (!hit) return null
+    const step = this.gridParams?.minor ?? 0.1
+    const snap = (v: number) => Number((Math.round(v / step) * step).toPrecision(10))
+    const p = [snap(hit.x), snap(hit.y), snap(hit.z)]
+    return this.mode === '2d' ? p.slice(0, 2) : p
+  }
+
+  get is3D() {
+    return this.mode === '3d'
+  }
+
   setTheme(dark: boolean) {
+    this.cube.setTheme(dark)
     this.dark = dark
     this.gridKeyStr = '' // force a rebuild with the new colors
     this.dirty = true
@@ -214,7 +293,7 @@ export class SceneController {
       this.applyCam(this.persp, {
         target: new THREE.Vector3(),
         ...DEFAULT_3D,
-        fov: FOV_3D,
+        fov: this.fov3,
         height: 10,
       })
       this.persp.up.set(0, 0, 1)
@@ -235,6 +314,7 @@ export class SceneController {
     this.ctrl3.dispose()
     disposeTree(this.scene)
     disposeTree(this.bg)
+    this.cube.dispose()
     this.renderer.dispose()
     el.remove()
     this.labels.dispose()
@@ -261,14 +341,33 @@ export class SceneController {
     cam.updateProjectionMatrix()
   }
 
-  private animTo2D(): Anim {
+  private get fov3() {
+    return this.projection === 'ortho' ? FOV_FLAT : FOV_3D
+  }
+
+  /** Current 3D camera as spherical angles around the orbit target. */
+  private perspState(): CamState {
     const target = this.ctrl3.target.clone()
     const off = this.persp.position.clone().sub(target)
     const dist = off.length()
-    const theta = Math.acos(THREE.MathUtils.clamp(off.z / dist, -1, 1))
-    const phi = Math.atan2(off.y, off.x)
+    return {
+      target,
+      theta: Math.acos(THREE.MathUtils.clamp(off.z / dist, -1, 1)),
+      phi: Math.atan2(off.y, off.x),
+      fov: this.persp.fov,
+      height: 2 * dist * Math.tan(THREE.MathUtils.degToRad(this.persp.fov) / 2),
+    }
+  }
+
+  private startAnim(an: Omit<Anim, 't0' | 'dur'>, dur: number) {
+    this.anim = { ...an, t0: performance.now(), dur }
+    this.ctrl3.enabled = this.ctrl2.enabled = false
+    this.dirty = true
+  }
+
+  private animTo2D(): Anim {
+    const { target, theta, phi, height } = this.perspState()
     this.last3d = { theta, phi }
-    const height = 2 * dist * Math.tan(THREE.MathUtils.degToRad(this.persp.fov) / 2)
     return {
       t0: performance.now(),
       dur: 950,
@@ -288,7 +387,7 @@ export class SceneController {
       dur: 950,
       to: '3d',
       a: { target, theta: 0, phi: phi0, fov: FOV_FLAT, height },
-      b: { target: target.clone(), theta: this.last3d.theta, phi: nearestAngle(this.last3d.phi, phi0), fov: FOV_3D, height },
+      b: { target: target.clone(), theta: this.last3d.theta, phi: nearestAngle(this.last3d.phi, phi0), fov: this.fov3, height },
     }
   }
 
@@ -309,8 +408,8 @@ export class SceneController {
     if (s < 1) return
 
     this.anim = null
-    this.mode = an.to
-    if (an.to === '2d') {
+    this.mode = an.to ?? this.mode
+    if (this.mode === '2d') {
       this.orthoHeight = st.height
       this.ortho.zoom = 1
       this.ortho.position.set(st.target.x, st.target.y, 1000)
@@ -321,11 +420,7 @@ export class SceneController {
       this.ctrl2.update()
       this.ctrl2.enabled = true
     } else {
-      this.persp.up.set(0, 0, 1)
-      this.persp.lookAt(st.target)
-      this.ctrl3.target.copy(st.target)
-      this.ctrl3.update()
-      this.ctrl3.enabled = true
+      this.finish3D(st.target)
     }
     if (this.pendingMode && this.pendingMode !== this.mode) {
       const m = this.pendingMode
@@ -335,16 +430,30 @@ export class SceneController {
     this.pendingMode = null
   }
 
+  /** Hand the perspective camera back to OrbitControls (which needs Z as its up vector). */
+  private finish3D(target: THREE.Vector3) {
+    this.persp.up.set(0, 0, 1)
+    this.persp.lookAt(target)
+    this.ctrl3.target.copy(target)
+    this.ctrl3.update()
+    this.ctrl3.enabled = this.mode === '3d'
+    this.dirty = true
+  }
+
   // ───────────────────────── frame ─────────────────────────
 
   private get camera(): THREE.PerspectiveCamera | THREE.OrthographicCamera {
     return this.mode === '2d' && !this.anim ? this.ortho : this.persp
   }
 
-  /** 0 = full perspective 3D, 1 = flat top-down 2D. */
+  /** 0 = 3D, 1 = 2D; in between while a 2D ⇄ 3D transition runs. */
   private get flat(): number {
-    if (this.camera === this.ortho) return 1
-    return THREE.MathUtils.clamp((FOV_3D - this.persp.fov) / (FOV_3D - FOV_FLAT), 0, 1)
+    const an = this.anim
+    if (an?.to) {
+      const e = ease(Math.min(1, (performance.now() - an.t0) / an.dur))
+      return an.to === '2d' ? e : 1 - e
+    }
+    return this.mode === '2d' ? 1 : 0
   }
 
   private tick = (now: number) => {
@@ -370,7 +479,16 @@ export class SceneController {
   }
 
   private render() {
+    if (!this.anim && this.mode === '3d') {
+      // Keep clip planes proportional to the orbit distance (it changes a lot in ortho mode).
+      const dist = this.persp.position.distanceTo(this.ctrl3.target)
+      this.persp.near = dist * 0.01
+      this.persp.far = dist * 100 + 1000
+      this.persp.updateProjectionMatrix()
+    }
     const ctx = this.frameCtx()
+    this.cube.setVisible(1 - ctx.flat)
+    if (ctx.camera === this.persp) this.cube.sync(this.persp.quaternion)
     this.labels.begin()
     this.updateGridAndAxes(ctx)
     for (const d of this.drawn.values()) d.frame(ctx)
@@ -390,24 +508,36 @@ export class SceneController {
     return { height: 2 * dist * Math.tan(THREE.MathUtils.degToRad(this.persp.fov) / 2), target }
   }
 
+  /**
+   * Which plane the grid lies in: XY normally; in an axis-aligned orthographic
+   * 3D view (front/side), the plane facing the camera, like CAD tools do.
+   */
+  private pickGridPlane(ctx: FrameCtx): { plane: GridPlane; planar: boolean } {
+    if (ctx.flat > 0.5) return { plane: 'xy', planar: true }
+    if (this.projection !== 'ortho' || this.persp.fov > 2) return { plane: 'xy', planar: false }
+    const d = new THREE.Vector3()
+    this.persp.getWorldDirection(d)
+    if (Math.abs(d.z) > 0.9995) return { plane: 'xy', planar: true }
+    if (Math.abs(d.y) > 0.9995) return { plane: 'xz', planar: true }
+    if (Math.abs(d.x) > 0.9995) return { plane: 'yz', planar: true }
+    return { plane: 'xy', planar: false }
+  }
+
   private updateGridAndAxes(ctx: FrameCtx) {
     const { height, target } = this.view()
     const aspect = this.w / this.h
     const major = niceStep(height / 9)
     const mant = Math.round(major / 10 ** Math.floor(Math.log10(major)))
     const minor = major / (mant === 2 ? 4 : 5)
-    const flat = ctx.flat > 0.5
+    const { plane, planar } = this.pickGridPlane(ctx)
+    const [pa, pb] = PLANES[plane].axes
+    const t = target.toArray()
+    const snap = (v: number) => Math.round(v / major) * major
     const halfDiag = (height / 2) * Math.hypot(1, aspect)
-    const extent = flat ? (Math.ceil(halfDiag / major) + 2) * major : major * 14
-    const g: GridParams = {
-      cx: Math.round(target.x / major) * major,
-      cy: Math.round(target.y / major) * major,
-      extent,
-      major,
-      minor,
-      fade: !flat,
-    }
-    const key = gridKey(g) + this.dark
+    // Planar views cover the screen evenly; perspective views fade out toward the horizon.
+    const extent = planar ? (Math.ceil(halfDiag / major) + 2) * major : major * 14
+    const g: GridParams = { cx: snap(t[pa]), cy: snap(t[pb]), extent, major, minor, fade: !planar }
+    const key = `${gridKey(g)}|${plane}|${this.dark}`
     if (key !== this.gridKeyStr) {
       if (this.grid) {
         this.bg.remove(this.grid)
@@ -417,49 +547,68 @@ export class SceneController {
       const minorC = new THREE.Color(this.dark ? '#1d1d1f' : '#ededed')
       const majorC = new THREE.Color(this.dark ? '#323236' : '#d0d0d0')
       this.grid = buildGrid(g, minorC, majorC)
+      this.grid.quaternion.setFromRotationMatrix(PLANES[plane].basis)
       this.bg.add(this.grid)
       this.gridKeyStr = key
       this.gridParams = g
-      const E = (n: number) => new THREE.Vector3(...([0, 0, 0].map((_, i) => (i === n ? 1 : 0)) as [number, number, number]))
-      setSegment(this.axes.x, E(0).multiplyScalar(g.cx - extent), E(0).multiplyScalar(g.cx + extent))
-      setSegment(this.axes.y, E(1).multiplyScalar(g.cy - extent), E(1).multiplyScalar(g.cy + extent))
-      setSegment(this.axes.z, E(2).multiplyScalar(-major * 7), E(2).multiplyScalar(major * 7))
+      this.gridPlane = plane
+      // Each axis spans the visible range around the target (Z stays short in perspective).
+      const axisSeg = (i: number) => {
+        const [lo, hi] = !planar && i === 2 ? [-major * 7, major * 7] : [snap(t[i]) - extent, snap(t[i]) + extent]
+        const a = new THREE.Vector3()
+        const b = new THREE.Vector3()
+        a.setComponent(i, lo)
+        b.setComponent(i, hi)
+        return [a, b] as const
+      }
+      setSegment(this.axes.x, ...axisSeg(0))
+      setSegment(this.axes.y, ...axisSeg(1))
+      setSegment(this.axes.z, ...axisSeg(2))
     }
-    // The Z axis fades out as the view flattens.
+    // The Z axis fades out as the view flattens into 2D.
     this.axisMats[2].opacity = 1 - ctx.flat
     this.axes.z.visible = ctx.flat < 0.98
 
-    this.axisLabels(ctx, height, target, aspect)
+    if (planar) this.planarLabels(ctx, height, t, aspect, pa, pb)
+    else this.perspectiveLabels(ctx)
   }
 
-  private axisLabels(ctx: FrameCtx, height: number, target: THREE.Vector3, aspect: number) {
-    const g = this.gridParams!
-    const major = g.major
-    const P = (x: number, y: number, z: number) => toScreen(ctx, new THREE.Vector3(x, y, z))
-    if (ctx.flat > 0.5) {
-      // 2D: numbers along the axes, pinned to the screen edge when the axis is off-screen.
-      const halfW = (height / 2) * aspect
-      const x0 = Math.ceil((target.x - halfW) / major)
-      const x1 = Math.floor((target.x + halfW) / major)
-      for (let k = x0; k <= x1; k++) {
-        if (k === 0) continue
-        const s = P(k * major, 0, 0)
-        if (!s) continue
-        ctx.labels.add(tickText(k * major), s.x, THREE.MathUtils.clamp(s.y + 12, 10, ctx.h - 10), { align: 'center', className: 'vp-label vp-tick' })
-      }
-      const y0 = Math.ceil((target.y - height / 2) / major)
-      const y1 = Math.floor((target.y + height / 2) / major)
-      for (let k = y0; k <= y1; k++) {
-        if (k === 0) continue
-        const s = P(0, k * major, 0)
-        if (!s) continue
-        ctx.labels.add(tickText(k * major), THREE.MathUtils.clamp(s.x - 6, 30, ctx.w - 4), s.y, { align: 'right', className: 'vp-label vp-tick' })
-      }
-      const o = P(0, 0, 0)
-      if (o) ctx.labels.add('0', o.x - 6, o.y + 12, { align: 'right', className: 'vp-label vp-tick' })
-      return
+  /** Numbers along the two in-plane axes, pinned to the screen edge when an axis is off-screen. */
+  private planarLabels(ctx: FrameCtx, height: number, t: number[], aspect: number, pa: number, pb: number) {
+    const major = this.gridParams!.major
+    // Whichever plane axis runs more horizontally on screen gets the bottom labels.
+    const right = new THREE.Vector3().setFromMatrixColumn(ctx.camera.matrixWorld, 0).toArray()
+    const [h, v] = Math.abs(right[pa]) >= Math.abs(right[pb]) ? [pa, pb] : [pb, pa]
+    const at = (axis: number, val: number) => {
+      const p = new THREE.Vector3()
+      p.setComponent(axis, val)
+      return toScreen(ctx, p)
     }
-    // 3D: a few ticks near the origin plus axis names.
+    const halfW = (height / 2) * aspect
+    for (let k = Math.ceil((t[h] - halfW) / major); k <= Math.floor((t[h] + halfW) / major); k++) {
+      const s = k !== 0 && at(h, k * major)
+      if (s) ctx.labels.add(tickText(k * major), s.x, THREE.MathUtils.clamp(s.y + 12, 10, ctx.h - 10), { align: 'center', className: 'vp-label vp-tick' })
+    }
+    for (let k = Math.ceil((t[v] - height / 2) / major); k <= Math.floor((t[v] + height / 2) / major); k++) {
+      const s = k !== 0 && at(v, k * major)
+      if (s) ctx.labels.add(tickText(k * major), THREE.MathUtils.clamp(s.x - 6, 30, ctx.w - 4), s.y, { align: 'right', className: 'vp-label vp-tick' })
+    }
+    const o = at(0, 0)
+    if (o) ctx.labels.add('0', o.x - 6, o.y + 12, { align: 'right', className: 'vp-label vp-tick' })
+    // Axis names at the screen edges.
+    const names = ['x', 'y', 'z'] as const
+    const end = (axis: number, val: number) => at(axis, val)
+    const hs = end(h, t[h] + halfW * (right[h] >= 0 ? 0.97 : -0.97))
+    if (hs) ctx.labels.add(names[h], hs.x, THREE.MathUtils.clamp(hs.y - 12, 12, ctx.h - 24), { align: 'center', className: 'vp-label vp-axis', color: AXIS_COLORS[names[h]] })
+    const up = new THREE.Vector3().setFromMatrixColumn(ctx.camera.matrixWorld, 1).toArray()
+    const vs = end(v, t[v] + (height / 2) * (up[v] >= 0 ? 0.95 : -0.95))
+    if (vs) ctx.labels.add(names[v], THREE.MathUtils.clamp(vs.x + 12, 40, ctx.w - 12), vs.y, { align: 'left', className: 'vp-label vp-axis', color: AXIS_COLORS[names[v]] })
+  }
+
+  /** 3D perspective: a few ticks near the origin plus axis names. */
+  private perspectiveLabels(ctx: FrameCtx) {
+    const major = this.gridParams!.major
+    const P = (x: number, y: number, z: number) => toScreen(ctx, new THREE.Vector3(x, y, z))
     const n = 5
     for (let k = -n; k <= n; k++) {
       if (k === 0) continue

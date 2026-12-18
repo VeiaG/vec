@@ -30,7 +30,7 @@ export default function App() {
   return (
     <div className="flex h-dvh w-full overflow-hidden">
       <Sidebar result={result} />
-      <Viewport items={items} autoMode={autoMode} />
+      <Viewport items={items} result={result} autoMode={autoMode} />
     </div>
   )
 }
