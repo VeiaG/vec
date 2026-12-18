@@ -244,10 +244,19 @@ export function LineRow({ line, number, member, result, isLast }: Props) {
   )
 }
 
+/** Is a #rrggbb color light enough that white on it would be hard to read? */
+function isLight(color: string): boolean {
+  const m = /^#?([0-9a-f]{6})$/i.exec(color)
+  if (!m) return false
+  const n = parseInt(m[1], 16)
+  const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255]
+  return 0.299 * r + 0.587 * g + 0.114 * b > 186
+}
+
 function Swatch({ line, onToggle }: { line: Line; onToggle: () => void }) {
   const patch = useStore.getState().patch
   return (
-    <div className="flex flex-col items-center gap-0.5">
+    <div className="flex flex-col items-center gap-1">
       {/* Visibility checkbox in the object's color. */}
       <button
         type="button"
@@ -255,10 +264,13 @@ function Swatch({ line, onToggle }: { line: Line; onToggle: () => void }) {
         aria-checked={line.visible}
         aria-label={line.visible ? 'Hide' : 'Show'}
         onClick={onToggle}
-        className="flex size-[18px] items-center justify-center rounded-full border-2 transition-colors"
+        // A faint outer ring keeps very light/dark colors visible on either theme.
+        className="flex size-[18px] items-center justify-center rounded-full border-2 ring-1 ring-foreground/20 transition-colors"
         style={{ borderColor: line.color, background: line.visible ? line.color : 'transparent' }}
       >
-        {line.visible ? <Check className="size-3 text-white" strokeWidth={3} /> : null}
+        {line.visible ? (
+          <Check className={cn('size-3', isLight(line.color) ? 'text-black' : 'text-white')} strokeWidth={3} />
+        ) : null}
       </button>
       <Popover>
         <PopoverTrigger
@@ -266,7 +278,7 @@ function Swatch({ line, onToggle }: { line: Line; onToggle: () => void }) {
             <button
               type="button"
               aria-label="Change color"
-              className="h-1.5 w-4 rounded-full opacity-0 transition-opacity group-hover:opacity-60 hover:opacity-100!"
+              className="h-2.5 w-[18px] rounded-full opacity-0 ring-1 ring-foreground/20 transition-opacity group-hover:opacity-60 hover:opacity-100!"
               style={{ background: line.color }}
             />
           }
