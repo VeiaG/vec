@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 /** Section heading with a hover anchor link; `data-toc` lets the scroll-spy find it. */
 export function H2({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <h2 id={id} data-toc className="group mt-16 scroll-mt-20 border-b pb-2 text-2xl font-semibold tracking-tight">
+    <h2 id={id} data-toc className="group mt-16 scroll-mt-20 border-b pb-2 first:mt-0 text-2xl font-semibold tracking-tight">
       {children}
       <Anchor id={id} />
     </h2>
