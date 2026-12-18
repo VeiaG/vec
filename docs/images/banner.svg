@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" width="1280" height="400">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#15151d"/><stop offset="1" stop-color="#08080b"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="1030" cy="190" r="420" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#4f8cff" stop-opacity=".16"/><stop offset="1" stop-color="#4f8cff" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="fade" x1="0" x2="1"><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset=".75" stop-color="#fff" stop-opacity="1"/></linearGradient>
+  <mask id="gm"><rect width="1280" height="400" fill="url(#fade)"/></mask>
+  <linearGradient id="la" x1="32" y1="50" x2="14" y2="15" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ff8a4c"/><stop offset="1" stop-color="#ff4d6d"/></linearGradient>
+  <linearGradient id="lb" x1="32" y1="50" x2="50" y2="15" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#4f8cff"/></linearGradient>
+  <linearGradient id="ga" x1="840" y1="320" x2="1060" y2="250" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ff8a4c"/><stop offset="1" stop-color="#ff4d6d"/></linearGradient>
+  <linearGradient id="gb" x1="840" y1="320" x2="930" y2="140" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#4f8cff"/></linearGradient>
+  <clipPath id="card"><rect width="1280" height="400" rx="24"/></clipPath>
+</defs>
+<g clip-path="url(#card)">
+  <rect width="1280" height="400" fill="url(#bg)"/>
+  <rect width="1280" height="400" fill="url(#glow)"/>
+  <g mask="url(#gm)">
+    <path d="M0 0V400M40 0V400M80 0V400M120 0V400M160 0V400M200 0V400M240 0V400M280 0V400M320 0V400M360 0V400M400 0V400M440 0V400M480 0V400M520 0V400M560 0V400M600 0V400M640 0V400M680 0V400M720 0V400M760 0V400M800 0V400M840 0V400M880 0V400M920 0V400M960 0V400M1000 0V400M1040 0V400M1080 0V400M1120 0V400M1160 0V400M1200 0V400M1240 0V400M1280 0V400M0 0H1280M0 40H1280M0 80H1280M0 120H1280M0 160H1280M0 200H1280M0 240H1280M0 280H1280M0 320H1280M0 360H1280M0 400H1280" stroke="#fff" stroke-opacity=".05" stroke-width="1"/>
+    <path d="M0 320H1280" stroke="#ff4d6d" stroke-opacity=".35" stroke-width="1.5"/>
+    <path d="M840 0V400" stroke="#2dd4bf" stroke-opacity=".35" stroke-width="1.5"/>
+  </g>
+  <path d="M840 320 1060 250 1150 70 930 140Z" fill="#8b5cf6" fill-opacity=".10"/>
+  <path d="M1060 250 1150 70 930 140" fill="none" stroke="#a1a1aa" stroke-opacity=".45" stroke-width="2" stroke-dasharray="6 7"/>
+  <path d="M840.0 320.0 1134.4 82.6" stroke="#e4e4e7" stroke-width="5" stroke-linecap="round"/><path d="M1150.0 70.0 1140.7 90.3 1128.2 74.8Z" fill="#e4e4e7" stroke="#e4e4e7" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M840.0 320.0 1039.0 256.7" stroke="url(#ga)" stroke-width="7" stroke-linecap="round"/><path d="M1060.0 250.0 1042.7 268.1 1035.4 245.2Z" fill="#ff4d6d" stroke="#ff4d6d" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M840.0 320.0 920.2 159.7" stroke="url(#gb)" stroke-width="7" stroke-linecap="round"/><path d="M930.0 140.0 930.9 165.0 909.4 154.3Z" fill="#4f8cff" stroke="#4f8cff" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="840" cy="320" r="8" fill="#fff"/>
+  <g font-family="'JetBrains Mono', 'Cascadia Code', Consolas, Menlo, monospace" font-size="22" font-weight="600">
+    <text x="1074" y="280" fill="#ff6b81">a</text>
+    <text x="896" y="144" fill="#6ea0ff">b</text>
+    <text x="1166" y="76" fill="#e4e4e7">a + b</text>
+  </g>
+  <g transform="translate(96 104) scale(2.25)">
+  <rect width="64" height="64" rx="15" fill="#1c1c26" stroke="#ffffff" stroke-opacity=".08"/>
+  <path d="M32 50 19.6 25.9" stroke="url(#la)" stroke-width="6" stroke-linecap="round"/>
+  <path d="M32 50 44.4 25.9" stroke="url(#lb)" stroke-width="6" stroke-linecap="round"/>
+  <path d="M14 15 25.6 22.6 13.4 28.9Z" fill="#ff4d6d" stroke="#ff4d6d" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M50 15 38.4 22.6 50.6 28.9Z" fill="#4f8cff" stroke="#4f8cff" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="32" cy="50" r="4.5" fill="#fff"/>
+</g>
+  <text x="270" y="188" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="104" font-weight="700" letter-spacing="-3" fill="#fafafa">Vec</text>
+  <text x="98" y="300" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="27" fill="#a1a1aa">A sketchpad for vectors and linear algebra</text>
+  <text x="98" y="342" font-family="'JetBrains Mono', 'Cascadia Code', Consolas, Menlo, monospace" font-size="19" fill="#71717a" xml:space="preserve">a = (3, 1)  ·  b = (1, 2)  ·  a + b</text>
+</g>
+</svg>

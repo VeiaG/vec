@@ -63,7 +63,7 @@ export const EX = {
       's = "plain text"',
       '"u = " + u',
       '`|u| = ${length(u)}`',
-      'label(point(u) + (0, 0.6), `u = ${k}·v`)',
+      'label(point(u), `u = ${k}·v`, "above")',
       'arrow(point(0, 0), u)',
     ],
   },
