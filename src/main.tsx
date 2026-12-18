@@ -7,12 +7,10 @@ import App from './App.tsx'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { loadInitialDoc, startAutosave } from '@/state/persist'
-import { useStore } from '@/state/store'
+import { loadInitial, startAutosave } from '@/state/persist'
 
-// Load the document (shared link → localStorage → example) before the first render.
-loadInitialDoc().then((doc) => {
-  useStore.getState().setDoc(doc)
+// Open a graph (shared link → last open → most recent → new) before the first render.
+loadInitial().then(() => {
   startAutosave()
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

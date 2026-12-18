@@ -1,12 +1,18 @@
-// Persistence: localStorage + a compressed copy of the document in the URL hash,
-// so the address bar is always a shareable link.
+// Persistence: every graph is a record in IndexedDB; the one being edited is
+// autosaved there and mirrored (compressed) into the URL hash, so the address
+// bar is always a shareable link. Opening someone else's link imports it as a
+// new graph instead of overwriting yours.
 
-import { getDoc, makeLines, PALETTE, useStore, newId, type Doc, type Line } from './store'
+import { getRecord, listRecords, putRecord, type DocRecord } from './db'
 import { EXAMPLES } from './examples'
+import { getDoc, makeLines, newId, PALETTE, useStore, type Doc, type Line } from './store'
 
-const KEY = 'vector-playground:v1'
+const LEGACY_KEY = 'vector-playground:v1' // single-document storage from before IndexedDB
+const CURRENT_KEY = 'vector-playground:current'
+const BACKUP_KEY = 'vector-playground:backup' // last-saved copy of the open graph, just in case
 
-// Compact serialized form (short keys keep URLs small).
+// ── compact serialized form (short keys keep URLs small) ──
+
 interface SLine {
   t: string
   c?: string
@@ -14,7 +20,7 @@ interface SLine {
   s?: [number, number, number]
   b?: 1
 }
-interface SDoc {
+export interface SDoc {
   v: 1
   l: SLine[]
   a?: 'rad'
@@ -22,7 +28,7 @@ interface SDoc {
   p?: 'ortho'
 }
 
-function serialize(doc: Doc): SDoc {
+export function serialize(doc: Doc): SDoc {
   return {
     v: 1,
     l: doc.lines.map((l) => {
@@ -38,7 +44,7 @@ function serialize(doc: Doc): SDoc {
   }
 }
 
-function deserialize(raw: unknown): Doc | null {
+export function deserialize(raw: unknown): Doc | null {
   const d = raw as SDoc
   if (!d || d.v !== 1 || !Array.isArray(d.l)) return null
   const lines: Line[] = d.l
@@ -51,7 +57,12 @@ function deserialize(raw: unknown): Doc | null {
       ...(Array.isArray(s.s) && s.s.every(Number.isFinite) ? { slider: { min: s.s[0], max: s.s[1], step: s.s[2] } } : {}),
       ...(s.b ? { showBasis: true } : {}),
     }))
-  return { lines, angle: d.a === 'rad' ? 'rad' : 'deg', view: d.m === '2d' || d.m === '3d' ? d.m : 'auto', projection: d.p === 'ortho' ? 'ortho' : 'persp' }
+  return {
+    lines,
+    angle: d.a === 'rad' ? 'rad' : 'deg',
+    view: d.m === '2d' || d.m === '3d' ? d.m : 'auto',
+    projection: d.p === 'ortho' ? 'ortho' : 'persp',
+  }
 }
 
 // ── base64url + deflate ──
@@ -77,52 +88,146 @@ export async function encodeDoc(doc: Doc): Promise<string> {
   return toB64url(await pipe(json, new CompressionStream('deflate-raw')))
 }
 
-export async function decodeDoc(hash: string): Promise<Doc | null> {
+async function decodeHash(hash: string): Promise<SDoc | null> {
   try {
     const bytes = await pipe(fromB64url(hash), new DecompressionStream('deflate-raw'))
-    return deserialize(JSON.parse(new TextDecoder().decode(bytes)))
+    const d = JSON.parse(new TextDecoder().decode(bytes))
+    return deserialize(d) ? (d as SDoc) : null
   } catch {
     return null
   }
 }
 
-/** Load: URL hash first (shared link), then localStorage, then the default example. */
-export async function loadInitialDoc(): Promise<Doc> {
-  const hash = location.hash.replace(/^#/, '')
-  if (hash) {
-    const d = await decodeDoc(hash)
-    if (d) return d
-  }
-  try {
-    const raw = localStorage.getItem(KEY)
-    const d = raw ? deserialize(JSON.parse(raw)) : null
-    if (d) return d
-  } catch {
-    /* corrupted storage — fall through */
-  }
-  return { lines: makeLines(EXAMPLES[0].lines), angle: 'deg', view: 'auto', projection: 'persp' }
+// ── records ──
+
+export function newRecord(name: string, data: SDoc): DocRecord<SDoc> {
+  const now = Date.now()
+  return { id: newId(), name, createdAt: now, updatedAt: now, data }
 }
 
-let timer: number | undefined
+/** "Untitled", "Untitled 2", … — the first name not taken by an existing graph. */
+export async function freeName(base: string): Promise<string> {
+  const names = new Set((await listRecords()).map((r) => r.name))
+  if (!names.has(base)) return base
+  for (let i = 2; ; i++) if (!names.has(`${base} ${i}`)) return `${base} ${i}`
+}
 
-/** Save to localStorage and mirror into the URL hash, debounced. */
-export function startAutosave(): () => void {
-  const save = async () => {
-    const doc = getDoc()
-    localStorage.setItem(KEY, JSON.stringify(serialize(doc)))
-    const hash = await encodeDoc(doc)
-    history.replaceState(null, '', `#${hash}`)
+/** Put a record into the store as the graph being edited. */
+export function showRecord(rec: DocRecord<SDoc>) {
+  const doc = deserialize(rec.data) ?? { lines: makeLines(['']), angle: 'deg', view: 'auto', projection: 'persp' }
+  useStore.setState({ ...doc, docId: rec.id, docName: rec.name, focusId: null })
+  localStorage.setItem(CURRENT_KEY, rec.id)
+  document.title = `${rec.name} — Vector Playground`
+}
+
+/**
+ * Pick the graph to open at startup:
+ * a link to one of our own graphs (`#<id>.<data>`) opens that graph as stored;
+ * any other link (`#<data>`, or an id we don't have) is imported as a new graph;
+ * otherwise the last open graph, else the most recent, else a fresh one.
+ * Also migrates the pre-IndexedDB single document.
+ */
+export async function loadInitial(): Promise<void> {
+  const records = await listRecords<SDoc>()
+
+  const hash = location.hash.replace(/^#/, '')
+
+  if (records.length === 0) {
+    // First run with IndexedDB: adopt the old single document. An old-style hash
+    // (no id) is that same document, possibly newer, so prefer it and don't import it twice.
+    let data: SDoc | null = null
+    if (hash && !hash.includes('.')) data = await decodeHash(hash)
+    if (!data) {
+      try {
+        const legacy = JSON.parse(localStorage.getItem(LEGACY_KEY) ?? 'null') as SDoc | null
+        if (legacy && deserialize(legacy)) data = legacy
+      } catch {
+        /* unreadable legacy data — start fresh */
+      }
+    }
+    const rec = data
+      ? newRecord('My graph', data)
+      : newRecord(EXAMPLES[0].title, serialize({ lines: makeLines(EXAMPLES[0].lines), angle: 'deg', view: 'auto', projection: 'persp' }))
+    await putRecord(rec)
+    showRecord(rec)
+    return
   }
-  const unsub = useStore.subscribe((s, prev) => {
-    if (s.lines === prev.lines && s.angle === prev.angle && s.view === prev.view && s.projection === prev.projection) return
+
+  const currentId = localStorage.getItem(CURRENT_KEY)
+  const current = records.find((r) => r.id === currentId) ?? records[0]
+
+  if (hash) {
+    const dot = hash.indexOf('.')
+    const id = dot > 0 ? hash.slice(0, dot) : null
+    const own = id ? records.find((r) => r.id === id) : undefined
+    if (own) {
+      showRecord(own)
+      return
+    }
+    const shared = await decodeHash(dot > 0 ? hash.slice(dot + 1) : hash)
+    if (shared) {
+      const rec = newRecord(await freeName('Shared graph'), shared)
+      await putRecord(rec)
+      showRecord(rec)
+      return
+    }
+  }
+  showRecord(current)
+}
+
+// ── autosave ──
+
+let timer: number | undefined
+let pending: (() => Promise<void>) | null = null
+
+/** Write the open graph now (used before switching to another one). */
+export async function flushSave() {
+  clearTimeout(timer)
+  const p = pending
+  pending = null
+  if (p) await p()
+}
+
+async function saveCurrent() {
+  const s = useStore.getState()
+  if (!s.docId) return
+  const data = serialize(getDoc())
+  const old = await getRecord<SDoc>(s.docId)
+  const now = Date.now()
+  await putRecord<SDoc>({ id: s.docId, name: s.docName, createdAt: old?.createdAt ?? now, updatedAt: now, data })
+  localStorage.setItem(BACKUP_KEY, JSON.stringify({ id: s.docId, name: s.docName, data }))
+  useStore.setState((st) => ({ listVersion: st.listVersion + 1 }))
+}
+
+/** `#<graph id>.<compressed graph>` — the id lets a reload reopen the same graph. */
+async function updateHash() {
+  history.replaceState(null, '', `#${useStore.getState().docId}.${await encodeDoc(getDoc())}`)
+}
+
+/** Debounced save to IndexedDB + URL hash whenever the open graph changes. */
+export function startAutosave(): () => void {
+  updateHash()
+  // Best effort: write pending edits when the tab goes away.
+  addEventListener('pagehide', () => void flushSave())
+  return useStore.subscribe((s, prev) => {
+    if (s.docId !== prev.docId) {
+      // Switched graphs: nothing to save, just point the URL at the new one.
+      updateHash()
+      return
+    }
+    const changed =
+      s.lines !== prev.lines || s.angle !== prev.angle || s.view !== prev.view || s.projection !== prev.projection || s.docName !== prev.docName
+    if (!changed) return
+    pending = async () => {
+      await saveCurrent()
+      await updateHash()
+    }
     clearTimeout(timer)
-    timer = window.setTimeout(save, 250)
+    timer = window.setTimeout(() => void flushSave(), 300)
   })
-  return unsub
 }
 
 export async function shareUrl(): Promise<string> {
-  const hash = await encodeDoc(getDoc())
-  history.replaceState(null, '', `#${hash}`)
+  await updateHash()
   return location.href
 }

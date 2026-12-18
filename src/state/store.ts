@@ -60,6 +60,11 @@ export function makeLines(texts: string[]): Line[] {
 }
 
 interface Store extends Doc {
+  /** The saved graph being edited (IndexedDB record id) and its display name. */
+  docId: string
+  docName: string
+  /** Bumped whenever the saved-graph list changes, so lists can refetch. */
+  listVersion: number
   /** Line that should grab keyboard focus (set after insertions/deletions). */
   focusId: string | null
   focusCaret: 'start' | 'end'
@@ -81,6 +86,9 @@ export const useStore = create<Store>((set, get) => ({
   angle: 'deg',
   view: 'auto',
   projection: 'persp',
+  docId: '',
+  docName: '',
+  listVersion: 0,
   focusId: null,
   focusCaret: 'end',
 

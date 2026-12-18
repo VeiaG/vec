@@ -1,27 +1,18 @@
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { restrictToVerticalAxis } from './dndModifiers'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { BookOpen, CircleHelp, Link2, Moon, Plus, Sun } from 'lucide-react'
+import { CircleHelp, Link2, Moon, Plus, Sun } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { DocResult } from '@/lang/evaluate'
 import { BUILTINS } from '@/lang/builtins'
-import { EXAMPLES } from '@/state/examples'
 import { shareUrl } from '@/state/persist'
-import { makeLines, useStore } from '@/state/store'
+import { useStore } from '@/state/store'
+import { GraphMenu } from './GraphMenu'
 import { LineRow } from './LineRow'
 
 export function Sidebar({ result }: { result: DocResult }) {
@@ -39,7 +30,7 @@ export function Sidebar({ result }: { result: DocResult }) {
   return (
     <aside className="flex h-full w-[400px] shrink-0 flex-col border-r border-border bg-background">
       <header className="flex items-center gap-1 border-b border-border px-3 py-2">
-        <h1 className="mr-auto text-sm font-semibold tracking-tight">Vector Playground</h1>
+        <GraphMenu />
 
         <ToggleGroup
           variant="outline"
@@ -56,7 +47,6 @@ export function Sidebar({ result }: { result: DocResult }) {
           </ToggleGroupItem>
         </ToggleGroup>
 
-        <ExamplesMenu />
         <HelpPopover />
         <ThemeButton />
         <IconTip label="Copy share link">
@@ -116,36 +106,6 @@ function ThemeButton() {
   )
 }
 
-function ExamplesMenu() {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Examples" />}>
-        <BookOpen />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Load example (replaces current)</DropdownMenuLabel>
-          {EXAMPLES.map((ex) => (
-          <DropdownMenuItem
-            key={ex.title}
-            onClick={() => useStore.getState().setDoc({ lines: makeLines(ex.lines), angle: 'deg', view: 'auto', projection: 'persp' })}
-          >
-            {ex.title}
-          </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          variant="destructive"
-          onClick={() => useStore.getState().setDoc({ lines: makeLines(['']), angle: useStore.getState().angle, view: 'auto', projection: 'persp' })}
-        >
-          Clear all
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
 function HelpPopover() {
   return (
     <Popover>
@@ -160,6 +120,9 @@ function HelpPopover() {
           <code className="font-mono">[[1, 0], [0, 1]]</code>, constants <code className="font-mono">pi</code>,{' '}
           <code className="font-mono">e</code>. Lines starting with <code className="font-mono">//</code> are notes.
         </p>
+        <a href="/docs.html" target="_blank" className="mb-3 inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-2">
+          Full documentation with live examples ↗
+        </a>
         <dl className="space-y-1.5">
           {Object.values(BUILTINS).map((b) => (
             <div key={b.sig}>
