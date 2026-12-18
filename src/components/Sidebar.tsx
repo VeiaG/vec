@@ -9,6 +9,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { DocResult } from '@/lang/evaluate'
 import { shareUrl } from '@/state/persist'
+import { isPlainClick, navigate } from '@/state/router'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,6 +42,20 @@ export function Sidebar({ result }: { result: DocResult }) {
   return (
     <aside className="flex h-full w-[400px] shrink-0 flex-col border-r border-border bg-background">
       <header className="flex items-center gap-1 border-b border-border px-3 py-2">
+        <IconTip label="All graphs">
+          <a
+            href="/"
+            aria-label="All graphs"
+            onClick={(e) => {
+              if (!isPlainClick(e)) return
+              e.preventDefault()
+              navigate('/')
+            }}
+            className="-ml-1 flex size-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-muted"
+          >
+            <img src="/favicon.svg" alt="" className="size-5" />
+          </a>
+        </IconTip>
         <GraphMenu />
 
         <ToggleGroup

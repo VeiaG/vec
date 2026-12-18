@@ -5,7 +5,7 @@
 
 import { getRecord, listRecords, putRecord, type DocRecord } from './db'
 import { normalize } from './groups'
-import { EXAMPLES } from './examples'
+import { graphIdOf, graphPath, navigate } from './router'
 import { getDoc, makeLines, newId, PALETTE, useStore, type Doc, type Line } from './store'
 
 const LEGACY_KEY = 'vector-playground:v1' // single-document storage from before IndexedDB
@@ -141,10 +141,10 @@ export function showRecord(rec: DocRecord<SDoc>) {
 }
 
 /**
- * URL hash formats:
- *   #<id>           the graph open in this tab (kept short; lets a reload reopen it)
+ * URL hash formats (read at startup):
  *   #s=<data>       a share link: the whole graph, compressed
- *   #<id>.<data>    older address-bar format, and #<data> older share links — still read
+ *   #<id>           older address-bar format (now /g/<id>)
+ *   #<id>.<data>    older address-bar format, and #<data> older share links
  */
 function parseHash(hash: string): { id?: string; data?: string } {
   if (hash.startsWith('s=')) return { data: hash.slice(2) }
@@ -155,18 +155,14 @@ function parseHash(hash: string): { id?: string; data?: string } {
 }
 
 /**
- * Pick the graph to open at startup:
- * the id in the path (/g/<id>) if it is one of our graphs; else shared data in the hash,
- * imported as a new graph; otherwise the last open graph, else the most recent,
- * else a fresh one. Also migrates the pre-IndexedDB single document.
+ * Startup, before the first render: migrate the pre-IndexedDB single document,
+ * turn a share link (#s=…) into a new graph, and point old-style URLs at /g/<id>.
+ * Which screen shows (home or a graph) is then up to the router.
  */
-export async function loadInitial(): Promise<void> {
+export async function bootstrap(): Promise<void> {
   const records = await listRecords<SDoc>()
-
   const hash = location.hash.replace(/^#/, '')
-  // Graphs live at /g/<id>; a hash carries shared data (#s=…) or an old-style id.
-  const pathId = /^\/g\/([^/?#]+)/.exec(location.pathname)?.[1]
-  const link = { ...parseHash(hash), ...(pathId ? { id: decodeURIComponent(pathId) } : {}) }
+  const link = hash ? parseHash(hash) : {}
 
   if (records.length === 0) {
     // First run with IndexedDB: adopt the old single document. An old-style hash
@@ -181,32 +177,45 @@ export async function loadInitial(): Promise<void> {
         /* unreadable legacy data — start fresh */
       }
     }
-    const rec = data
-      ? newRecord('My graph', data)
-      : newRecord(EXAMPLES[0].title, serialize({ lines: makeLines(EXAMPLES[0].lines), angle: 'deg', view: 'auto', projection: 'persp' }))
-    await putRecord(rec)
-    showRecord(rec)
+    if (data) {
+      const rec = newRecord('My graph', data)
+      await putRecord(rec)
+      navigate(graphPath(rec.id), true)
+      return
+    }
+  }
+
+  if (!hash) return
+  const own = link.id ? records.find((r) => r.id === link.id) : undefined
+  if (own) {
+    navigate(graphPath(own.id), true)
     return
   }
-
-  const currentId = localStorage.getItem(CURRENT_KEY)
-  const current = records.find((r) => r.id === currentId) ?? records[0]
-
-  if (hash || pathId) {
-    const own = link.id ? records.find((r) => r.id === link.id) : undefined
-    if (own) {
-      showRecord(own)
-      return
-    }
-    const shared = link.data ? await decodeHash(link.data) : null
-    if (shared) {
-      const rec = newRecord(await freeName('Shared graph'), shared)
-      await putRecord(rec)
-      showRecord(rec)
-      return
-    }
+  const shared = link.data ? await decodeHash(link.data) : null
+  if (shared) {
+    const rec = newRecord(await freeName('Shared graph'), shared)
+    await putRecord(rec)
+    navigate(graphPath(rec.id), true)
+    return
   }
-  showRecord(current)
+  navigate(location.pathname, true) // unreadable hash: drop it
+}
+
+/** Open a saved graph in the editor (saving the current one first). False if there is no such graph. */
+export async function openRecord(id: string): Promise<boolean> {
+  if (useStore.getState().docId === id) return true
+  await flushSave()
+  const rec = await getRecord<SDoc>(id)
+  if (!rec) return false
+  showRecord(rec)
+  return true
+}
+
+/** The graph a fresh visit to the editor without an id would continue: last open, else most recent. */
+export async function lastGraphId(): Promise<string | null> {
+  const records = await listRecords<SDoc>()
+  const current = localStorage.getItem(CURRENT_KEY)
+  return (records.find((r) => r.id === current) ?? records[0])?.id ?? null
 }
 
 // ── autosave ──
@@ -233,12 +242,14 @@ async function saveCurrent() {
   useStore.setState((st) => ({ listVersion: st.listVersion + 1 }))
 }
 
-/** The address bar shows just `/g/<graph id>`; the content goes into a link only on Share. */
+/**
+ * In the editor the address bar shows `/g/<graph id>`; when the editor switches graphs
+ * itself (New, Duplicate, Import…), move the URL along. The content goes into a link only on Share.
+ */
 function updateUrl() {
   const id = useStore.getState().docId
-  if (!id) return
-  const want = `/g/${encodeURIComponent(id)}`
-  if (location.pathname !== want || location.hash) history.replaceState(null, '', want)
+  if (!id || !graphIdOf(location.pathname)) return
+  navigate(graphPath(id))
 }
 
 /** Debounced save to IndexedDB whenever the open graph changes. */

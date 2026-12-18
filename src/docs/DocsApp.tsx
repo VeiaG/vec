@@ -47,7 +47,7 @@ function currentAnchor(): string {
 }
 
 /** Canonical URL of an anchor: /docs/<page> for a page, /docs/<page>#<section> for a heading. */
-export function docsUrl(id: string): string {
+function docsUrl(id: string): string {
   const page = pageOf(id)
   const base = page === PAGES[0].id ? DOCS : `${DOCS}/${page}`
   return page === id ? base : `${base}#${id}`

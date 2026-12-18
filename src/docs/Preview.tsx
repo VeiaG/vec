@@ -365,8 +365,8 @@ function draw(canvas: HTMLCanvasElement, prims: Prim[], dim: 2 | 3, cam: { az: n
   }
 }
 
-/** Canvas thumbnail; in 3D, drag to orbit and double-click to reset. */
-export function Preview({ items }: { items: PreviewItem[] }) {
+/** Canvas thumbnail; in 3D, drag to orbit and double-click to reset (unless `still`). */
+export function Preview({ items, still = false, className }: { items: PreviewItem[]; still?: boolean; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const { resolvedTheme } = useTheme()
   const [cam, setCam] = useState(DEFAULT_CAM)
@@ -393,13 +393,13 @@ export function Preview({ items }: { items: PreviewItem[] }) {
   const drag = useRef<{ x: number; y: number } | null>(null)
   // Absolutely positioned, so the canvas fills its column without its own size feeding back into the layout.
   return (
-    <div className="relative h-full min-h-[220px]">
+    <div className={cn('relative h-full min-h-[220px]', className)}>
       <canvas
         ref={ref}
-        className={cn('absolute inset-0 block size-full', dim === 3 && 'cursor-grab touch-none active:cursor-grabbing')}
-        title={dim === 3 ? 'Drag to orbit · double-click to reset' : undefined}
+        className={cn('absolute inset-0 block size-full', dim === 3 && !still && 'cursor-grab touch-none active:cursor-grabbing')}
+        title={dim === 3 && !still ? 'Drag to orbit · double-click to reset' : undefined}
         onPointerDown={(e) => {
-          if (dim !== 3) return
+          if (dim !== 3 || still) return
           drag.current = { x: e.clientX, y: e.clientY }
           e.currentTarget.setPointerCapture(e.pointerId)
         }}

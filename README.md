@@ -34,19 +34,25 @@ label(point(v), `|v| = ${length(v)}`)
 - **Sliders.** Use an undefined name and Vec offers a slider for it, which you can then play.
 - **Matrices as transformations.** Show any matrix's basis to see what it does to space. Edit
   matrix literals as a table.
-- **Organized graphs.** Groups, drag and drop, colors and visibility. Many graphs are saved
-  locally (IndexedDB), with import and export.
+- **Organized graphs.** Groups, drag and drop, colors and visibility. A home screen shows every graph
+  saved in this browser (IndexedDB) with a live thumbnail, plus import and export of one graph or all of them.
 - **Share links.** The whole graph is compressed into the URL hash, so it never reaches a server.
 - **Documentation with live examples** at `/docs`. Every example can be edited in place.
 
 <table>
   <tr>
     <td width="50%"><img src="docs/images/editor-2d.jpg" alt="2D view with a matrix transformation" /></td>
-    <td width="50%"><img src="docs/images/docs.jpg" alt="Documentation with live examples" /></td>
+    <td width="50%"><img src="docs/images/home.jpg" alt="Home screen with saved graphs" /></td>
   </tr>
   <tr>
     <td align="center"><sub>Matrices as transformations in 2D</sub></td>
-    <td align="center"><sub>Docs with live, editable examples</sub></td>
+    <td align="center"><sub>All your graphs at a glance</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/images/docs.jpg" alt="Documentation with live examples" /></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><sub>Docs with live, editable examples</sub></td>
   </tr>
 </table>
 
@@ -135,7 +141,7 @@ npm start          # serve dist/ with the production server (port 3000)
 | `src/lang`       | Tokenizer, Pratt parser, evaluator (dependencies, cycles, user functions) |
 | `src/math`       | Pure vector, matrix and plane math                                        |
 | `src/view`       | three.js viewport: cameras, 2D⇄3D transition, view cube, labels, picking  |
-| `src/state`      | zustand store, groups, IndexedDB persistence, share links                 |
+| `src/state`      | zustand store, groups, IndexedDB persistence, share links, router         |
 | `src/components` | Sidebar, rows, matrix editor, menus (shadcn/ui on Base UI)                |
 | `src/docs`       | Documentation pages and live examples                                     |
 | `server`         | Hono server for production (static files today; API later)                |
