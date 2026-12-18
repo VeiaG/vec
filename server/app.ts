@@ -1,5 +1,7 @@
 // The Hono app: auth, API, the MCP endpoint and (in production) the built SPA.
 
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
@@ -13,6 +15,7 @@ import { graphStore } from './graphs.ts'
 import { createWriteLimiter, memberOf } from './limits.ts'
 import { handleMcp } from './mcp/server.ts'
 import { apiRoutes } from './routes.ts'
+import { robots, sitemap, withHead } from './seo.ts'
 
 export async function createApp(db: DatabaseSync, cfg: Config) {
   const { auth, migrate } = createAuth(db, cfg)
@@ -73,13 +76,24 @@ export async function createApp(db: DatabaseSync, cfg: Config) {
   app.all('/.well-known/*', (c) => c.notFound())
   app.all('/api/*', (c) => c.json({ error: 'not_found', message: 'No such endpoint.' }, 404))
 
-  if (cfg.distDir) serveSpa(app, cfg.distDir)
+  if (cfg.distDir) serveSpa(app, cfg.distDir, cfg.baseUrl)
   return { app, auth }
 }
 
-function serveSpa(app: Hono, root: string) {
+function serveSpa(app: Hono, root: string, baseUrl: string) {
   // Old documentation URL; the browser keeps the #anchor across the redirect.
   app.get('/docs.html', (c) => c.redirect('/docs', 301))
+  app.get('/robots.txt', (c) => c.text(robots(baseUrl)))
+  app.get('/sitemap.xml', (c) => c.body(sitemap(baseUrl), 200, { 'Content-Type': 'application/xml; charset=utf-8' }))
+  // Page paths (/, /g/<id>, /docs/…, /login…) get index.html with that page's title, description and
+  // preview tags; never cached, so a deploy is picked up. Read once: the build doesn't change while running.
+  let index: string | null = null
+  app.get('*', async (c, next) => {
+    if (/\.[a-z0-9]+$/i.test(c.req.path)) return next()
+    index ??= await readFile(join(root, 'index.html'), 'utf8')
+    c.header('Cache-Control', 'no-cache')
+    return c.html(withHead(index, c.req.path, baseUrl))
+  })
   // Hashed build assets never change: cache them for a year.
   app.use(
     '/assets/*',
@@ -100,16 +114,6 @@ function serveSpa(app: Hono, root: string) {
       },
     }),
   )
-  // SPA: any other page path (/g/<id>, /docs/…, /login…) gets index.html, never cached so a deploy is picked up.
   // A missing file (a path with an extension) stays a 404.
-  app.get('*', async (c, next) => {
-    if (/\.[a-z0-9]+$/i.test(c.req.path)) return c.notFound()
-    return serveStatic({
-      root,
-      path: 'index.html',
-      onFound: (_path, c2) => {
-        c2.header('Cache-Control', 'no-cache')
-      },
-    })(c, next)
-  })
+  app.get('*', (c) => c.notFound())
 }

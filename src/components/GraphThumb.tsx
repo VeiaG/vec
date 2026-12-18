@@ -32,5 +32,5 @@ export const GraphThumb = memo(function GraphThumb({ doc, className }: { doc: Do
       return []
     }
   }, [doc])
-  return <Preview items={items} still className={className} />
+  return <Preview items={items} still coords={doc.coords} className={className} />
 })

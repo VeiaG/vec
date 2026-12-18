@@ -41,6 +41,28 @@ type Prim =
   | { t: 'line2'; p: V3; d: V3; color: string }
   | { t: 'label'; p: V3; text: string; color: string; place?: LabelPlace }
 
+/** Which way is up in 3D, as in the app (store's Coords; not imported to keep this file light). */
+export type PreviewCoords = 'z-up' | 'y-up' | 'y-up-left'
+
+/** Data → scene (Z up) coordinates: Y up turns a quarter about X; left-handed also mirrors Z. */
+const toScene = (coords: PreviewCoords) => (p: V3): V3 =>
+  coords === 'y-up' ? [p[0], -p[2], p[1]] : coords === 'y-up-left' ? [p[0], p[2], p[1]] : p
+
+function mapPrim(p: Prim, f: (v: V3) => V3): Prim {
+  switch (p.t) {
+    case 'arrow':
+    case 'seg':
+      return { ...p, a: f(p.a), b: f(p.b) }
+    case 'dot':
+    case 'label':
+      return { ...p, p: f(p.p) }
+    case 'line2':
+      return { ...p, p: f(p.p), d: f(p.d) }
+    case 'poly':
+      return { ...p, pts: p.pts.map(f) }
+  }
+}
+
 /** Is this a 3D scene? Mirrors the app's Auto mode (any 3D object → 3D). */
 function sceneDim(items: PreviewItem[]): 2 | 3 {
   for (const { value: v } of items) {
@@ -162,7 +184,9 @@ function niceStep(span: number, count: number): number {
   return [1, 2, 5, 10].map((m) => m * k).find((s) => s >= raw) ?? 10 * k
 }
 
-function draw(canvas: HTMLCanvasElement, prims: Prim[], dim: 2 | 3, cam: { az: number; el: number }) {
+function draw(canvas: HTMLCanvasElement, data: Prim[], dim: 2 | 3, cam: { az: number; el: number }, coords: PreviewCoords) {
+  const f = toScene(coords)
+  const prims = dim === 3 && coords !== 'z-up' ? data.map((p) => mapPrim(p, f)) : data
   const w = canvas.clientWidth
   const h = canvas.clientHeight
   if (!w || !h) return
@@ -248,22 +272,19 @@ function draw(canvas: HTMLCanvasElement, prims: Prim[], dim: 2 | 3, cam: { az: n
       line([-G, k, 0], [G, k, 0], gridColor, 1)
     }
     const zTop = Math.max(2, ...pts.map((p) => p[2])) + step * 0.5
-    line([0, 0, 0], [G, 0, 0], AXIS[0], 1.5, 0.8)
-    line([0, 0, 0], [0, G, 0], AXIS[1], 1.5, 0.8)
-    line([0, 0, 0], [0, 0, zTop], AXIS[2], 1.5, 0.8)
-    line([0, 0, 0], [-G, 0, 0], AXIS[0], 1, 0.3)
-    line([0, 0, 0], [0, -G, 0], AXIS[1], 1, 0.3)
     g.font = 'italic 600 12px "Geist Mono Variable", monospace'
-    ;(
-      [
-        ['x', [G, 0, 0]],
-        ['y', [0, G, 0]],
-        ['z', [0, 0, zTop]],
-      ] as [string, V3][]
-    ).forEach(([t, p], i) => {
-      const [x, y] = S(p)
+    // The data axes, wherever the coordinate system puts them: the vertical one only upward.
+    ;['x', 'y', 'z'].forEach((name, i) => {
+      const e: V3 = [0, 0, 0]
+      e[i] = 1
+      const d = f(e)
+      const vertical = Math.abs(d[2]) > 0.5
+      const end: V3 = vertical ? [0, 0, zTop] : mulS(d, G)
+      line([0, 0, 0], end, AXIS[i], 1.5, 0.8)
+      if (!vertical) line([0, 0, 0], mulS(d, -G), AXIS[i], 1, 0.3)
+      const [x, y] = S(end)
       g.fillStyle = AXIS[i]
-      g.fillText(t, x + 4, y - 4)
+      g.fillText(name, x + 4, y - 4)
     })
   }
 
@@ -366,7 +387,17 @@ function draw(canvas: HTMLCanvasElement, prims: Prim[], dim: 2 | 3, cam: { az: n
 }
 
 /** Canvas thumbnail; in 3D, drag to orbit and double-click to reset (unless `still`). */
-export function Preview({ items, still = false, className }: { items: PreviewItem[]; still?: boolean; className?: string }) {
+export function Preview({
+  items,
+  still = false,
+  coords = 'z-up',
+  className,
+}: {
+  items: PreviewItem[]
+  still?: boolean
+  coords?: PreviewCoords
+  className?: string
+}) {
   const ref = useRef<HTMLCanvasElement>(null)
   const { resolvedTheme } = useTheme()
   const [cam, setCam] = useState(DEFAULT_CAM)
@@ -386,9 +417,9 @@ export function Preview({ items, still = false, className }: { items: PreviewIte
     const el = ref.current
     if (!el) return
     // Next frame, so a theme switch has already updated the CSS variables.
-    const id = requestAnimationFrame(() => draw(el, buildPrims(items), dim, cam))
+    const id = requestAnimationFrame(() => draw(el, buildPrims(items), dim, cam, coords))
     return () => cancelAnimationFrame(id)
-  }, [items, dim, cam, size, resolvedTheme])
+  }, [items, dim, cam, size, resolvedTheme, coords])
 
   const drag = useRef<{ x: number; y: number } | null>(null)
   // Absolutely positioned, so the canvas fills its column without its own size feeding back into the layout.
