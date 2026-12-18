@@ -1,11 +1,12 @@
 // Picks the screen from the path: / → home, /g/<id> → the editor for that graph,
-// /login, /account, /admin → those screens.
+// /login, /account, /admin, /consent → those screens.
 
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import App from '@/App'
 import { AccountPage } from '@/components/AccountPage'
 import { AdminPage } from '@/components/AdminPage'
+import { ConsentPage } from '@/components/ConsentPage'
 import { Home } from '@/components/Home'
 import { LoginPage } from '@/components/LoginPage'
 import { useSession } from '@/lib/authClient'
@@ -19,6 +20,7 @@ const PAGES: Record<string, () => React.ReactNode> = {
   '/login': () => <LoginPage />,
   '/account': () => <AccountPage />,
   '/admin': () => <AdminPage />,
+  '/consent': () => <ConsentPage />,
 }
 
 export function AppRoot() {

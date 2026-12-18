@@ -13,6 +13,8 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server ./server
+# The MCP tools evaluate graphs with the app's own language code.
+COPY --from=build /app/src ./src
 # The SQLite database (accounts, cloud graphs) lives here: mount a volume on it.
 RUN mkdir -p /app/data && chown node:node /app/data
 VOLUME /app/data

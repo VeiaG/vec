@@ -1,12 +1,19 @@
 // Accounts: Better Auth with email + password (and GitHub if configured), roles from its
 // admin plugin. Sign-ups can be closed by an admin; ADMIN_EMAIL users become admins.
+// It is also the OAuth 2.1 authorization server for the MCP endpoint (/mcp): AI clients such as
+// claude.ai or Claude Code register themselves (dynamic client registration), the user signs in
+// and approves on /consent, and the client gets an access token bound to /mcp.
 
 import type { DatabaseSync } from 'node:sqlite'
 import { betterAuth } from 'better-auth'
 import { getMigrations } from 'better-auth/db/migration'
-import { admin } from 'better-auth/plugins'
+import { mcp } from '@better-auth/mcp'
+import { admin, jwt } from 'better-auth/plugins'
 import type { Config } from './config.ts'
 import { getSettings } from './settings.ts'
+
+/** The MCP endpoint's URL: the audience of every access token. */
+export const mcpResource = (cfg: Config) => `${cfg.baseUrl}/mcp`
 
 export function createAuth(db: DatabaseSync, cfg: Config) {
   const options = {
@@ -39,7 +46,24 @@ export function createAuth(db: DatabaseSync, cfg: Config) {
         },
       },
     },
-    plugins: [admin()],
+    plugins: [
+      admin(),
+      // Signs the OAuth access tokens; the /token endpoint (session → JWT) isn't needed.
+      jwt({ disableSettingJwtHeader: true }),
+      mcp({
+        loginPage: '/login',
+        consentPage: '/consent',
+        resource: mcpResource(cfg),
+        scopes: ['openid', 'profile', 'email', 'offline_access'],
+        allowDynamicClientRegistration: true,
+        allowUnauthenticatedClientRegistration: true,
+        // Claude Code and other local tools redirect to http://localhost:<port>: register those as
+        // native apps; https redirects (claude.ai) stay web apps.
+        clientRegistrationDefaultApplicationType: 'infer',
+        clientRegistrationDefaultScopes: ['openid', 'profile', 'email', 'offline_access'],
+      }),
+    ],
+    disabledPaths: ['/token'],
     advanced: { useSecureCookies: cfg.baseUrl.startsWith('https://') },
   } satisfies Parameters<typeof betterAuth>[0]
 

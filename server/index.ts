@@ -2,10 +2,14 @@
 // Vite (`npm run dev`), which proxies /api here.
 // Runs as TypeScript directly on Node ≥ 24 (type stripping): `node server/index.ts`.
 
-import { serve } from '@hono/node-server'
-import { createApp } from './app.ts'
-import { loadConfig } from './config.ts'
-import { openDb } from './db.ts'
+// The MCP tools reuse the app's language code from src/: register its import resolution first,
+// then load the rest (static imports would be resolved before the hooks exist).
+import './paths.ts'
+
+const { serve } = await import('@hono/node-server')
+const { createApp } = await import('./app.ts')
+const { loadConfig } = await import('./config.ts')
+const { openDb } = await import('./db.ts')
 
 const cfg = loadConfig()
 const db = openDb(cfg.dataDir)

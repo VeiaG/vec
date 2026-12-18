@@ -38,6 +38,13 @@ export class CloudError extends Error {
   }
 }
 
+/** This tab's id: the server tags change events with it, so a tab can skip its own saves. */
+export const CLIENT_ID = Math.random().toString(36).slice(2, 12)
+
+/** The last version of each cloud graph this tab has seen (sent with saves to detect conflicts). */
+const versions = new Map<string, number>()
+export const knownVersion = (id: string) => versions.get(id) ?? 0
+
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const { json, ...rest } = init
   let res: Response
@@ -45,7 +52,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
     res = await fetch(`/api${path}`, {
       credentials: 'same-origin',
       ...rest,
-      headers: { ...(json !== undefined ? { 'content-type': 'application/json' } : {}), ...rest.headers },
+      headers: { 'x-vec-client': CLIENT_ID, ...(json !== undefined ? { 'content-type': 'application/json' } : {}), ...rest.headers },
       body: json !== undefined ? JSON.stringify(json) : rest.body,
     })
   } catch {
@@ -86,16 +93,24 @@ export function setSignedIn(userId: string | null) {
   if (userId) void refreshCloud()
 }
 
-export const getCloudGraph = (id: string) => api<CloudGraph>(`/graphs/${encodeURIComponent(id)}`)
+export async function getCloudGraph(id: string) {
+  const g = await api<CloudGraph>(`/graphs/${encodeURIComponent(id)}`)
+  versions.set(g.id, g.version)
+  return g
+}
 
 export async function createCloudGraph(name: string, data: SDoc, createdAt?: number) {
   const g = await api<CloudGraph>('/graphs', { method: 'POST', json: { name, data, createdAt } })
+  versions.set(g.id, g.version)
   void refreshCloud()
   return g
 }
 
+/** Save changes. A content change is refused (409) if someone else saved since this tab last looked. */
 export async function updateCloudGraph(id: string, patch: { name?: string; data?: SDoc }) {
-  const r = await api<{ version: number; updatedAt: number }>(`/graphs/${encodeURIComponent(id)}`, { method: 'PUT', json: patch })
+  const json = patch.data !== undefined && versions.has(id) ? { ...patch, baseVersion: versions.get(id) } : patch
+  const r = await api<{ version: number; updatedAt: number }>(`/graphs/${encodeURIComponent(id)}`, { method: 'PUT', json })
+  versions.set(id, r.version)
   // Keep the cached list in step without refetching it on every autosave.
   useCloud.setState((s) => ({
     graphs: s.graphs?.map((g) => (g.id === id ? { ...g, ...patch, version: r.version, updatedAt: r.updatedAt } : g)) ?? null,
@@ -117,4 +132,24 @@ export function useCloudRoom(): { can: boolean; why?: string; label?: string } {
   if (me.serverFull) return { can: false, why: me.serverFull, label }
   if (me.graphLimit !== null && graphs >= me.graphLimit) return { can: false, why: `You’re using all ${me.graphLimit} cloud graphs.`, label }
   return { can: true, label }
+}
+
+export interface GraphEvent {
+  id: string
+  version: number
+  deleted?: true
+  /** A tab's CLIENT_ID, or "agent" for MCP edits. */
+  by: string
+}
+
+/** Follow one cloud graph's changes from elsewhere (other tabs, devices, AI agents). */
+export function watchCloudGraph(id: string, on: { change: (e: GraphEvent) => void; resync: (version: number) => void }): () => void {
+  const es = new EventSource(`/api/graphs/${encodeURIComponent(id)}/events`)
+  es.addEventListener('change', (m) => {
+    const e = JSON.parse((m as MessageEvent).data) as GraphEvent
+    if (e.by !== CLIENT_ID) on.change(e)
+  })
+  // Sent on every (re)connect: catches changes missed while disconnected.
+  es.addEventListener('hello', (m) => on.resync((JSON.parse((m as MessageEvent).data) as { version: number }).version))
+  return () => es.close()
 }

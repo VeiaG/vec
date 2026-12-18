@@ -6,7 +6,7 @@
 import { getRecord, listRecords, putRecord, type DocRecord } from './db'
 import { normalize } from './groups'
 import { toast } from 'sonner'
-import { getCloudGraph, isCloudId, updateCloudGraph, type CloudError } from './cloud'
+import { getCloudGraph, isCloudId, knownVersion, updateCloudGraph, watchCloudGraph, type CloudError, type CloudGraph } from './cloud'
 import { graphIdOf, graphPath, navigate } from './router'
 import { getDoc, makeLines, newId, PALETTE, useStore, type Doc, type Line } from './store'
 
@@ -138,6 +138,7 @@ export async function freeName(base: string): Promise<string> {
 export function showRecord(rec: DocRecord<SDoc>) {
   const doc = deserialize(rec.data) ?? { lines: makeLines(['']), angle: 'deg', view: 'auto', projection: 'persp' }
   useStore.setState({ ...doc, docId: rec.id, docName: rec.name, focusId: null })
+  remember(rec.id, rec.name, serialize(useStore.getState()))
   localStorage.setItem(CURRENT_KEY, rec.id)
   document.title = `${rec.name} — Vec`
 }
@@ -245,20 +246,38 @@ export async function flushSave() {
 
 let cloudSaveFailed = false
 
+/** What each graph looked like when last loaded or saved: an unchanged graph isn't written again. */
+const saved = new Map<string, string>()
+const snapshot = (name: string, data: SDoc) => JSON.stringify([name, data])
+function remember(id: string, name: string, data: SDoc) {
+  saved.set(id, snapshot(name, data))
+}
+
 async function saveCurrent() {
   const s = useStore.getState()
   if (!s.docId) return
   const data = serialize(getDoc())
+  if (saved.get(s.docId) === snapshot(s.docName, data)) return
   // A last-resort copy of the open graph, wherever it lives.
   localStorage.setItem(BACKUP_KEY, JSON.stringify({ id: s.docId, name: s.docName, data }))
   if (isCloudId(s.docId)) {
     try {
       await updateCloudGraph(s.docId, { name: s.docName, data })
+      remember(s.docId, s.docName, data)
       if (cloudSaveFailed) toast.success('Saved to the cloud again', { id: 'cloud-save' })
       cloudSaveFailed = false
     } catch (e) {
-      cloudSaveFailed = true
       const err = e as CloudError
+      if (err.status === 409) {
+        // Someone (often an AI agent) changed it at the same moment: theirs wins, show it.
+        await reloadCloud(s.docId)
+        toast.warning('This graph was just changed elsewhere — showing the latest version. Your last edit wasn’t saved.', {
+          id: 'cloud-save',
+          duration: 8000,
+        })
+        return
+      }
+      cloudSaveFailed = true
       const msg = err.status === 401 ? 'Signed out — changes to this cloud graph aren’t being saved.' : `Not saved: ${err.message}`
       toast.error(msg, { id: 'cloud-save', duration: 10000 })
     }
@@ -267,6 +286,7 @@ async function saveCurrent() {
   const old = await getRecord<SDoc>(s.docId)
   const now = Date.now()
   await putRecord<SDoc>({ id: s.docId, name: s.docName, createdAt: old?.createdAt ?? now, updatedAt: now, data })
+  remember(s.docId, s.docName, data)
   useStore.setState((st) => ({ listVersion: st.listVersion + 1 }))
 }
 
@@ -281,16 +301,78 @@ function updateUrl() {
 }
 
 /** Debounced save to IndexedDB whenever the open graph changes. */
+// ── live updates of the open cloud graph ──
+
+let applyingRemote = false
+let unwatch: (() => void) | null = null
+
+/** Show a newer version of the open cloud graph, keeping line ids so the sidebar doesn't jump. */
+function applyRemote(g: CloudGraph) {
+  const s = useStore.getState()
+  if (s.docId !== g.id) return
+  const doc = deserialize(g.data)
+  if (!doc) return
+  const ids = new Map<string, string>()
+  doc.lines.forEach((l, i) => {
+    const old = s.lines[i]
+    if (old && (old.kind === 'group') === (l.kind === 'group')) ids.set(l.id, old.id)
+  })
+  const lines = doc.lines.map((l) => ({ ...l, id: ids.get(l.id) ?? l.id, group: l.group && (ids.get(l.group) ?? l.group) }))
+  applyingRemote = true
+  try {
+    useStore.setState({ ...doc, lines, docName: g.name, focusId: lines.some((l) => l.id === s.focusId) ? s.focusId : null })
+  } finally {
+    applyingRemote = false
+  }
+  remember(g.id, g.name, serialize(useStore.getState()))
+  if (graphIdOf(location.pathname)) document.title = `${g.name} — Vec`
+}
+
+async function reloadCloud(id: string) {
+  try {
+    applyRemote(await getCloudGraph(id))
+  } catch {
+    /* gone or offline: the next save reports it */
+  }
+}
+
+/** Remote change: let a pending local save go first (it then gets a conflict and reloads). */
+async function onRemoteVersion(id: string, version: number) {
+  if (version <= knownVersion(id) || useStore.getState().docId !== id) return
+  if (pending) return void flushSave()
+  await reloadCloud(id)
+}
+
+function watchOpenGraph(id: string) {
+  unwatch?.()
+  unwatch = null
+  if (!id || !isCloudId(id)) return
+  unwatch = watchCloudGraph(id, {
+    change: (e) => {
+      if (e.deleted) {
+        toast.error('This graph was deleted elsewhere.', { id: 'cloud-save' })
+        return
+      }
+      if (e.by === 'agent') toast('Updated by an AI agent', { id: 'cloud-agent', duration: 2500 })
+      void onRemoteVersion(id, e.version)
+    },
+    resync: (version) => void onRemoteVersion(id, version),
+  })
+}
+
 export function startAutosave(): () => void {
   updateUrl()
+  watchOpenGraph(useStore.getState().docId)
   // Best effort: write pending edits when the tab goes away.
   addEventListener('pagehide', () => void flushSave())
   return useStore.subscribe((s, prev) => {
     if (s.docId !== prev.docId) {
       // Switched graphs: nothing to save, just point the URL at the new one.
       updateUrl()
+      watchOpenGraph(s.docId)
       return
     }
+    if (applyingRemote) return
     const changed =
       s.lines !== prev.lines || s.angle !== prev.angle || s.view !== prev.view || s.projection !== prev.projection || s.docName !== prev.docName
     if (!changed) return

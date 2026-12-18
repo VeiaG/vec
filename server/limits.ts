@@ -18,12 +18,13 @@ export interface Member {
   id: string
   role: string | null
   graphLimit: number | null
+  banned?: number | null
 }
 
 export const isAdmin = (u: Pick<Member, 'role'>) => (u.role ?? '').split(',').includes('admin')
 
 export function memberOf(db: DatabaseSync, userId: string): Member | null {
-  const row = db.prepare('SELECT id, role, graphLimit FROM "user" WHERE id = ?').get(userId) as Member | undefined
+  const row = db.prepare('SELECT id, role, graphLimit, banned FROM "user" WHERE id = ?').get(userId) as Member | undefined
   return row ?? null
 }
 
@@ -74,7 +75,9 @@ export function cleanName(name: unknown): string {
 }
 
 /** Naive per-user write limiter: at most `perMinute` writes in any 60 s (admins exempt). */
-export function createWriteLimiter() {
+export type WriteLimiter = (u: Member, perMinute: number) => void
+
+export function createWriteLimiter(): WriteLimiter {
   const hits = new Map<string, number[]>()
   return (u: Member, perMinute: number) => {
     if (isAdmin(u)) return

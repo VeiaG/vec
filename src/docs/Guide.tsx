@@ -451,3 +451,58 @@ export function Keyboard() {
     </section>
   )
 }
+
+export function Cloud() {
+  const mcp = `${location.origin}/mcp`
+  return (
+    <section>
+      <H2 id="cloud">Accounts and AI</H2>
+      <P>
+        Vec works without an account: graphs are saved in your browser, with no limits, and never leave it. An account adds{' '}
+        <em>cloud graphs</em>, which open on any device where you sign in — and which AI assistants can work on.
+      </P>
+
+      <H3 id="cloud-graphs">Cloud graphs</H3>
+      <P>
+        When you create a graph, choose <em>Cloud</em> instead of <em>This browser</em>; or move any graph either way from its{' '}
+        <C>⋯</C> menu on the home screen (or the menu under its name in the editor). Each card shows where its graph lives. A
+        server has a few cloud graphs per person; moving one back to the browser frees its place. <em>Export all</em> saves every
+        graph, from both places, to one file.
+      </P>
+      <P>
+        A cloud graph that is open in the editor follows changes made elsewhere — another tab, another device or an AI assistant —
+        as they happen.
+      </P>
+
+      <H3 id="mcp">AI assistants (MCP)</H3>
+      <P>
+        Vec has an MCP server, so an assistant such as Claude can list your cloud graphs, read every line with its value or error,
+        and add or change lines. It knows the language from a built-in reference and sees the same errors you do; you watch the
+        picture change live. It can’t see graphs kept only in your browser, delete graphs, or touch your account.
+      </P>
+      <Table
+        head={['Client', 'How to connect']}
+        rows={[
+          [
+            'claude.ai',
+            <>
+              Settings → Connectors → <em>Add custom connector</em>, URL <C>{mcp}</C>
+            </>,
+          ],
+          [
+            'Claude Code',
+            <>
+              <C>claude mcp add --transport http vec {mcp}</C>, then <C>/mcp</C> to sign in
+            </>,
+          ],
+          ['Other MCP clients', <>Streamable HTTP at the same URL, with OAuth sign-in</>],
+        ]}
+      />
+      <P>
+        The first time, a Vec page asks you to sign in and to allow the app. Your <em>Account</em> page lists the connected apps;{' '}
+        <em>Disconnect</em> cuts one off at once.
+      </P>
+      <Note>Try: “In my graph Rotation, add a slider for the angle and show where the rotation sends (1, 0) and (0, 1).”</Note>
+    </section>
+  )
+}

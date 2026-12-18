@@ -22,13 +22,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button, buttonVariants } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
@@ -49,6 +43,7 @@ import { EXAMPLES, type Example } from '@/state/examples'
 import { deserialize, freeName } from '@/state/persist'
 import { graphPath, isPlainClick } from '@/state/router'
 import { makeLines, type Doc } from '@/state/store'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { AppHeader, AppLink } from './AppHeader'
 import { deleteWithUndo, InlineName, NewGraphDialog, useImport } from './graphActions'
 import { GraphThumb } from './GraphThumb'
@@ -76,7 +71,14 @@ export function Home() {
     if (!local || (signedIn && !cloud)) return null
     const entries: GraphEntry[] = [
       ...local.map((r) => ({ ...r, where: 'local' as const })),
-      ...(cloud ?? []).map((g) => ({ id: g.id, name: g.name, createdAt: g.createdAt, updatedAt: g.updatedAt, data: g.data, where: 'cloud' as const })),
+      ...(cloud ?? []).map((g) => ({
+        id: g.id,
+        name: g.name,
+        createdAt: g.createdAt,
+        updatedAt: g.updatedAt,
+        data: g.data,
+        where: 'cloud' as const,
+      })),
     ]
     return entries.sort((a, b) => b.updatedAt - a.updatedAt)
   }, [local, cloud, signedIn])
@@ -239,7 +241,12 @@ function Welcome({ onNew, onImport }: { onNew: () => void; onImport: () => void 
   )
 }
 
-const exampleDoc = (ex: Example): Doc => ({ lines: makeLines(ex.lines), angle: 'deg', view: 'auto', projection: 'persp' })
+const exampleDoc = (ex: Example): Doc => ({
+  lines: makeLines(ex.lines),
+  angle: 'deg',
+  view: 'auto',
+  projection: 'persp',
+})
 
 function Examples({ className }: { className?: string }) {
   const docs = useMemo(() => EXAMPLES.map(exampleDoc), [])
@@ -284,101 +291,140 @@ const GraphCard = memo(function GraphCard({ rec, canCloud }: { rec: GraphEntry; 
   const href = graphPath(rec.id)
 
   return (
-    <div className="group relative flex flex-col overflow-hidden rounded-xl border bg-card transition hover:border-foreground/25 hover:shadow-sm focus-within:border-foreground/25">
-      <a
-        href={href}
-        onClick={(e) => {
-          if (!isPlainClick(e)) return
-          e.preventDefault()
-          openGraph(rec.id)
-        }}
-        className="block aspect-[16/10] border-b bg-muted/30 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-        aria-label={`Open ${rec.name}`}
+    <ContextMenu>
+      <ContextMenuTrigger
+        render={<div />}
+        className="group relative flex flex-col overflow-hidden rounded-xl border bg-card transition hover:border-foreground/25 hover:shadow-sm focus-within:border-foreground/25"
       >
-        {doc ? <GraphThumb doc={doc} className="min-h-0" /> : null}
-      </a>
-      <span
-        className="pointer-events-none absolute top-2 left-2 flex items-center gap-1 rounded-md border bg-background/85 px-1.5 py-0.5 text-[11px] text-muted-foreground backdrop-blur"
-        title={cloud ? 'Saved in your account' : 'Saved in this browser'}
-      >
-        {cloud ? <Cloud className="size-3" /> : <HardDrive className="size-3" />}
-        {cloud ? 'Cloud' : 'Browser'}
-      </span>
-      <div className="flex items-center gap-2 py-2 pr-1.5 pl-3">
-        <div className="min-w-0 flex-1">
-          {renaming ? (
-            <InlineName
-              value={rec.name}
-              className="h-7 text-sm font-medium"
-              onDone={(name) => {
-                setRenaming(false)
-                if (name !== null) void renameGraph(rec.id, name)
-              }}
-            />
-          ) : (
-            <div className="truncate text-sm font-medium" onDoubleClick={() => setRenaming(true)} title={rec.name}>
-              {rec.name}
-            </div>
-          )}
-          <div className="truncate text-xs text-muted-foreground">
-            {relativeTime(rec.updatedAt)} · {count} {count === 1 ? 'line' : 'lines'}
-          </div>
-        </div>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Graph actions"
-                className={cn('shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100')}
+        <a
+          href={href}
+          onClick={(e) => {
+            if (!isPlainClick(e)) return
+            e.preventDefault()
+            openGraph(rec.id)
+          }}
+          className="block aspect-[16/10] border-b bg-muted/30 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          aria-label={`Open ${rec.name}`}
+        >
+          {doc ? <GraphThumb doc={doc} className="min-h-0" /> : null}
+        </a>
+        <span
+          className="pointer-events-none absolute top-2 left-2 flex items-center gap-1 rounded-md border bg-background/85 px-1.5 py-0.5 text-[11px] text-muted-foreground backdrop-blur"
+          title={cloud ? 'Saved in your account' : 'Saved in this browser'}
+        >
+          {cloud ? <Cloud className="size-3" /> : <HardDrive className="size-3" />}
+          {cloud ? 'Cloud' : 'Browser'}
+        </span>
+        <div className="flex items-center gap-2 py-2 pr-1.5 pl-3">
+          <div className="min-w-0 flex-1">
+            {renaming ? (
+              <InlineName
+                value={rec.name}
+                className="h-7 text-sm font-medium"
+                onDone={(name) => {
+                  setRenaming(false)
+                  if (name !== null) void renameGraph(rec.id, name)
+                }}
               />
-            }
-          >
-            <MoreHorizontal />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuItem onClick={() => openGraph(rec.id)}>
-              <ArrowUpRight /> Open
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => window.open(href, '_blank')}>
-              <ExternalLink /> Open in new tab
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => setRenaming(true)}>
-              <Pencil /> Rename
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={async () => {
-                try {
-                  await duplicateGraph(rec.id, false)
-                  toast.success(`Duplicated “${rec.name}”`)
-                } catch (err) {
-                  toast.error((err as Error).message)
-                }
-              }}
+            ) : (
+              <div className="truncate text-sm font-medium" onDoubleClick={() => setRenaming(true)} title={rec.name}>
+                {rec.name}
+              </div>
+            )}
+            <div className="truncate text-xs text-muted-foreground">
+              {relativeTime(rec.updatedAt)} · {count} {count === 1 ? 'line' : 'lines'}
+            </div>
+          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Graph actions"
+                  className={cn(
+                    'shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100',
+                  )}
+                />
+              }
             >
-              <Copy /> Duplicate
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => exportGraph(rec.id)}>
-              <Download /> Export to file
-            </DropdownMenuItem>
-            {cloud ? (
-              <DropdownMenuItem onClick={move}>
-                <HardDriveDownload /> Move to this browser
-              </DropdownMenuItem>
-            ) : canCloud ? (
-              <DropdownMenuItem onClick={move}>
-                <CloudUpload /> Move to cloud
-              </DropdownMenuItem>
-            ) : null}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={() => deleteWithUndo(rec.id)}>
-              <Trash2 /> Delete
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-    </div>
+              <MoreHorizontal />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <CardMenuItems kind="dropdown" rec={rec} canCloud={canCloud} onRename={() => setRenaming(true)} onMove={move} />
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent className="w-48">
+        <CardMenuItems kind="context" rec={rec} canCloud={canCloud} onRename={() => setRenaming(true)} onMove={move} />
+      </ContextMenuContent>
+    </ContextMenu>
   )
 })
+
+const MENU = {
+  dropdown: { Item: DropdownMenuItem, Separator: DropdownMenuSeparator },
+  context: { Item: ContextMenuItem, Separator: ContextMenuSeparator },
+}
+
+/** A graph card's actions: the ⋯ button's menu and the right-click menu show the same items. */
+function CardMenuItems({
+  kind,
+  rec,
+  canCloud,
+  onRename,
+  onMove,
+}: {
+  kind: keyof typeof MENU
+  rec: GraphEntry
+  canCloud: boolean
+  onRename: () => void
+  onMove: () => void
+}) {
+  const { Item: DropdownMenuItem, Separator: DropdownMenuSeparator } = MENU[kind]
+  const cloud = rec.where === 'cloud'
+  const href = graphPath(rec.id)
+  return (
+    <>
+      <DropdownMenuItem onClick={() => openGraph(rec.id)}>
+        <ArrowUpRight /> Open
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => window.open(href, '_blank')}>
+        <ExternalLink /> Open in new tab
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onClick={onRename}>
+        <Pencil /> Rename
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onClick={async () => {
+          try {
+            await duplicateGraph(rec.id, false)
+            toast.success(`Duplicated “${rec.name}”`)
+          } catch (err) {
+            toast.error((err as Error).message)
+          }
+        }}
+      >
+        <Copy /> Duplicate
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => exportGraph(rec.id)}>
+        <Download /> Export to file
+      </DropdownMenuItem>
+      {cloud ? (
+        <DropdownMenuItem onClick={onMove}>
+          <HardDriveDownload /> Move to this browser
+        </DropdownMenuItem>
+      ) : canCloud ? (
+        <DropdownMenuItem onClick={onMove}>
+          <CloudUpload /> Move to cloud
+        </DropdownMenuItem>
+      ) : null}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem variant="destructive" onClick={() => deleteWithUndo(rec.id)}>
+        <Trash2 /> Delete
+      </DropdownMenuItem>
+    </>
+  )
+}

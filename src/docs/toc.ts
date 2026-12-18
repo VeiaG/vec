@@ -61,6 +61,9 @@ const VIEWPORT: TocEntry[] = [
   s('hover', 'Hover and colors'),
   s('basis', 'Matrix basis'),
   s('sharing', 'Sharing'),
+  s('cloud', 'Accounts and AI', 1),
+  s('cloud-graphs', 'Cloud graphs'),
+  s('mcp', 'AI assistants (MCP)'),
   s('keyboard', 'Keyboard', 1),
 ]
 

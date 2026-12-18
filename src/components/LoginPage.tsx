@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { Cloud, HardDrive, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { authClient, authMessage, useSession } from '@/lib/authClient'
+import { authClient, authMessage, inOAuthFlow, useSession } from '@/lib/authClient'
 import { api } from '@/state/cloud'
 import { navigate } from '@/state/router'
 import { AppHeader } from './AppHeader'
@@ -28,18 +28,28 @@ export function LoginPage() {
     document.title = 'Sign in — Vec'
     api<PublicConfig>('/config').then(setCfg, () => setCfg({ registrationOpen: false, github: false }))
   }, [])
+  // An app connecting over OAuth opened this page: after signing in, the auth server sends the
+  // browser on to the consent page by itself.
+  const oauth = inOAuthFlow()
   // Already signed in (or just did): back to the graphs.
   useEffect(() => {
-    if (session) navigate('/', true)
-  }, [session])
+    if (session && !oauth) navigate('/', true)
+  }, [session, oauth])
 
   const up = mode === 'up'
   const submit = async () => {
     setBusy(true)
     setError(null)
     const res = up ? await authClient.signUp.email({ name: name.trim() || email.split('@')[0], email, password }) : await authClient.signIn.email({ email, password })
-    setBusy(false)
-    if (res.error) setError(authMessage(res.error))
+    if (res.error) {
+      setBusy(false)
+      setError(authMessage(res.error))
+      return
+    }
+    // OAuth: the response says where to go next (the consent page, or straight back to the app).
+    const next = (res.data as { url?: string; redirect?: boolean } | null)?.url
+    if (oauth && next) location.href = next
+    else setBusy(false)
   }
 
   return (
@@ -49,7 +59,11 @@ export function LoginPage() {
         <img src="/favicon.svg" alt="" className="size-12 self-center" />
         <h1 className="mt-5 text-center text-2xl font-semibold tracking-tight">{up ? 'Create your account' : 'Sign in to Vec'}</h1>
         <p className="mt-2 text-center text-sm text-muted-foreground">
-          {up ? 'Cloud graphs open on any device and AI agents can work on them.' : 'Your cloud graphs are waiting.'}
+          {oauth
+            ? 'An app wants to connect to your Vec account. Sign in to continue.'
+            : up
+              ? 'Cloud graphs open on any device and AI agents can work on them.'
+              : 'Your cloud graphs are waiting.'}
         </p>
 
         <form
@@ -82,7 +96,10 @@ export function LoginPage() {
             <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
               <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
             </div>
-            <Button variant="outline" onClick={() => void authClient.signIn.social({ provider: 'github', callbackURL: '/' })}>
+            <Button
+              variant="outline"
+              onClick={() => void authClient.signIn.social({ provider: 'github', callbackURL: oauth ? `/login${location.search}` : '/' })}
+            >
               <GitHubMark /> Continue with GitHub
             </Button>
           </>

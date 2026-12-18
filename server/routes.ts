@@ -1,55 +1,18 @@
 // /api: the signed-in user's cloud graphs, their usage, and the admin panel.
 
-import { randomBytes } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { Hono } from 'hono'
+import { streamSSE } from 'hono/streaming'
 import type { Auth } from './auth.ts'
 import type { Config } from './config.ts'
-import {
-  assertCanCreate,
-  checkGraphData,
-  cleanName,
-  createWriteLimiter,
-  graphLimitOf,
-  HttpError,
-  isAdmin,
-  memberOf,
-  regularTotals,
-  SERVER_FULL,
-  type Member,
-} from './limits.ts'
+import { graphOut, onGraphChange, type GraphStore } from './graphs.ts'
+import { createWriteLimiter, graphLimitOf, HttpError, isAdmin, memberOf, regularTotals, SERVER_FULL, type Member, type WriteLimiter } from './limits.ts'
 import { getSettings, updateSettings } from './settings.ts'
 
 type Env = { Variables: { member: Member } }
 
-interface GraphRow {
-  id: string
-  name: string
-  data: string
-  lines: number
-  bytes: number
-  version: number
-  created_at: number
-  updated_at: number
-}
-
-const graphOut = (r: GraphRow) => ({
-  id: r.id,
-  name: r.name,
-  data: JSON.parse(r.data),
-  lines: r.lines,
-  bytes: r.bytes,
-  version: r.version,
-  createdAt: r.created_at,
-  updatedAt: r.updated_at,
-})
-
-/** Cloud ids start with "c" (local ones with "l"), so a /g/<id> URL says where to look. */
-const newGraphId = () => 'c' + randomBytes(9).toString('base64url').replace(/[-_]/g, '').slice(0, 11).toLowerCase()
-
-export function apiRoutes(db: DatabaseSync, auth: Auth, cfg: Config) {
+export function apiRoutes(db: DatabaseSync, auth: Auth, cfg: Config, graphs: GraphStore, limitWrites: WriteLimiter = createWriteLimiter()) {
   const api = new Hono<Env>()
-  const limitWrites = createWriteLimiter()
 
   api.onError((err, c) => {
     if (err instanceof HttpError) return c.json({ error: err.code, message: err.message }, err.status as 400)
@@ -90,70 +53,70 @@ export function apiRoutes(db: DatabaseSync, auth: Auth, cfg: Config) {
 
   // ── graphs ──
 
-  const own = (id: string, owner: string) => {
-    const row = db.prepare('SELECT * FROM graphs WHERE id = ? AND owner = ?').get(id, owner) as GraphRow | undefined
-    if (!row) throw new HttpError(404, 'not_found', 'No such cloud graph.')
-    return row
-  }
+  /** Each browser tab sends its own id, so it can ignore the events of its own saves. */
+  const by = (c: { req: { header: (n: string) => string | undefined } }) => (c.req.header('x-vec-client') ?? 'web').slice(0, 40)
 
-  api.get('/graphs', (c) => {
-    const rows = db.prepare('SELECT * FROM graphs WHERE owner = ? ORDER BY updated_at DESC').all(c.get('member').id) as unknown as GraphRow[]
-    return c.json(rows.map(graphOut))
+  api.get('/graphs', (c) => c.json(graphs.list(c.get('member').id).map(graphOut)))
+
+  api.get('/graphs/:id', (c) => c.json(graphOut(graphs.get(c.get('member').id, c.req.param('id')))))
+
+  // Live changes to one graph (from an agent, another tab or device), as server-sent events.
+  api.get('/graphs/:id/events', (c) => {
+    const row = graphs.get(c.get('member').id, c.req.param('id'))
+    return streamSSE(c, async (stream) => {
+      const off = onGraphChange(row.id, (e) => void stream.writeSSE({ event: 'change', data: JSON.stringify(e) }))
+      stream.onAbort(off)
+      await stream.writeSSE({ event: 'hello', data: JSON.stringify({ version: graphs.get(row.owner, row.id).version }) })
+      // Comments keep proxies from closing an idle connection.
+      while (!stream.aborted) {
+        await stream.sleep(25_000)
+        if (!stream.aborted) await stream.write(': ping\n\n')
+      }
+      off()
+    })
   })
-
-  api.get('/graphs/:id', (c) => c.json(graphOut(own(c.req.param('id'), c.get('member').id))))
 
   api.post('/graphs', async (c) => {
     const u = c.get('member')
-    const s = getSettings(db)
-    const body = (await c.req.json().catch(() => null)) as { name?: unknown; data?: unknown; createdAt?: unknown } | null
-    limitWrites(u, s.writesPerMinute)
-    const { json, bytes, lines } = checkGraphData(body?.data, u, s)
-    assertCanCreate(db, u, s, bytes)
-    const now = Date.now()
-    const created = typeof body?.createdAt === 'number' && body.createdAt > 0 && body.createdAt <= now ? body.createdAt : now
-    const id = newGraphId()
-    db.prepare('INSERT INTO graphs (id, owner, name, data, lines, bytes, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)').run(
-      id,
-      u.id,
-      cleanName(body?.name),
-      json,
-      lines,
-      bytes,
-      created,
-      now,
-    )
-    return c.json(graphOut(own(id, u.id)), 201)
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { name?: unknown; data?: unknown; createdAt?: unknown }
+    limitWrites(u, getSettings(db).writesPerMinute)
+    return c.json(graphOut(graphs.create(u, body)), 201)
   })
 
   api.put('/graphs/:id', async (c) => {
     const u = c.get('member')
-    const s = getSettings(db)
-    const row = own(c.req.param('id'), u.id)
-    const body = (await c.req.json().catch(() => null)) as { name?: unknown; data?: unknown } | null
-    limitWrites(u, s.writesPerMinute)
-    let { data: json, bytes, lines } = row
-    if (body?.data !== undefined) ({ json, bytes, lines } = checkGraphData(body.data, u, s))
-    // Growing past the server-wide storage cap is refused too.
-    if (!isAdmin(u) && bytes > row.bytes && regularTotals(db).bytes + bytes - row.bytes > s.globalBytesCap) {
-      throw new HttpError(507, 'server_full', SERVER_FULL)
-    }
-    const name = body?.name !== undefined ? cleanName(body.name) : row.name
-    const now = Date.now()
-    db.prepare('UPDATE graphs SET name = ?, data = ?, lines = ?, bytes = ?, version = version + 1, updated_at = ? WHERE id = ?').run(
-      name,
-      json,
-      lines,
-      bytes,
-      now,
-      row.id,
-    )
-    return c.json({ id: row.id, version: row.version + 1, updatedAt: now })
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { name?: unknown; data?: unknown; baseVersion?: unknown }
+    limitWrites(u, getSettings(db).writesPerMinute)
+    const row = graphs.update(u, c.req.param('id'), body, by(c))
+    return c.json({ id: row.id, version: row.version, updatedAt: row.updated_at })
   })
 
   api.delete('/graphs/:id', (c) => {
-    const row = own(c.req.param('id'), c.get('member').id)
-    db.prepare('DELETE FROM graphs WHERE id = ?').run(row.id)
+    graphs.remove(c.get('member').id, c.req.param('id'), by(c))
+    return c.json({ ok: true })
+  })
+
+  // ── connected apps (MCP clients the user allowed) ──
+
+  api.get('/connections', (c) => {
+    const rows = db
+      .prepare(
+        `SELECT c.clientId, cl.name, c.createdAt,
+                (SELECT max(t.createdAt) FROM oauthRefreshToken t WHERE t.userId = c.userId AND t.clientId = c.clientId) AS lastUsed
+           FROM oauthConsent c LEFT JOIN oauthClient cl ON cl.clientId = c.clientId
+          WHERE c.userId = ? ORDER BY c.createdAt DESC`,
+      )
+      .all(c.get('member').id)
+    return c.json(rows)
+  })
+
+  /** Disconnect an app: forget the consent and every token it holds; /mcp refuses it from now on. */
+  api.delete('/connections/:clientId', (c) => {
+    const user = c.get('member').id
+    const client = c.req.param('clientId')
+    for (const table of ['oauthConsent', 'oauthRefreshToken', 'oauthAccessToken']) {
+      db.prepare(`DELETE FROM ${table} WHERE userId = ? AND clientId = ?`).run(user, client)
+    }
     return c.json({ ok: true })
   })
 

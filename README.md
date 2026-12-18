@@ -37,6 +37,9 @@ label(point(v), `|v| = ${length(v)}`)
 - **Organized graphs.** Groups, drag and drop, colors and visibility. A home screen shows every graph
   saved in this browser (IndexedDB) with a live thumbnail, plus import and export of one graph or all of them.
 - **Share links.** The whole graph is compressed into the URL hash, so it never reaches a server.
+- **AI assistants over MCP.** Connect Claude (claude.ai or Claude Code) or any MCP client to
+  `/mcp`. It reads every line with its value or error, edits your cloud graphs, and you watch the
+  picture change live. Sign-in is standard OAuth with dynamic client registration.
 - **Optional accounts and cloud graphs.** Sign in to keep a few graphs on the server and open them
   anywhere. Move any graph between the browser and the cloud, or export everything to JSON. An admin
   panel sets per-user limits, server-wide caps and whether sign-ups are open.
@@ -60,7 +63,18 @@ label(point(v), `|v| = ${length(v)}`)
 </table>
 
 Everything runs in the browser, and an account is optional: graphs kept in the browser are unlimited
-and never sent anywhere. An MCP server, so AI agents can work on your cloud graphs, is next.
+and never sent anywhere.
+
+### Connect an AI assistant
+
+| Client      | How                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------ |
+| claude.ai   | Settings → Connectors → *Add custom connector*, URL `https://vec.veiag.dev/mcp`      |
+| Claude Code | `claude mcp add --transport http vec https://vec.veiag.dev/mcp`, then `/mcp`         |
+
+The first time, Vec asks you to sign in and allow the app. Tools: `list_graphs`, `get_graph`,
+`create_graph`, `add_lines`, `update_line`, `delete_lines`, `replace_lines`, `update_graph_settings`,
+`evaluate` and `get_language_reference`. An assistant only sees cloud graphs, and can't delete graphs.
 
 ## Self-hosting
 
@@ -92,6 +106,8 @@ answers `GET /healthz`.
 | `GITHUB_CLIENT_ID`     |          | Adds “Continue with GitHub”; callback `<URL>/api/auth/callback/github`   |
 | `GITHUB_CLIENT_SECRET` |          |                                                                          |
 | `PORT`, `DATA_DIR`     |          | Defaults `3000` and `/app/data`                                          |
+
+The MCP endpoint is `<BETTER_AUTH_URL>/mcp`. claude.ai can only reach it over public HTTPS.
 
 **Coolify, Dokploy, CapRover and similar:** point a new resource at the repository and pick the
 *Dockerfile* build pack. Set the port to **3000**, the health check to `/healthz`, add the variables
@@ -175,6 +191,7 @@ is used and the database goes to `./data/vec.db`.
 | `src/components` | Sidebar, rows, matrix editor, menus (shadcn/ui on Base UI)                |
 | `src/docs`       | Documentation pages and live examples                                     |
 | `server`         | Hono server: Better Auth, cloud graphs API, limits, admin, static files   |
+| `server/mcp`     | MCP server: tools, graph model for agents, language reference             |
 
 Stack: React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, three.js, zustand, Hono, Better Auth,
 SQLite (`node:sqlite`).

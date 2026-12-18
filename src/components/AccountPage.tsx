@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Cloud, Download, HardDriveDownload, Loader2, LogOut, Shield, Trash2 } from 'lucide-react'
+import { Bot, Check, Cloud, Copy, Download, HardDriveDownload, Loader2, LogOut, Shield, Trash2, Unplug } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -16,7 +16,8 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { authClient, authMessage, useSession } from '@/lib/authClient'
-import { useCloud } from '@/state/cloud'
+import { api, useCloud } from '@/state/cloud'
+import { relativeTime } from '@/state/documents'
 import { exportAll, moveGraph } from '@/state/documents'
 import { navigate } from '@/state/router'
 import { AppHeader, Avatar, formatBytes, signOut } from './AppHeader'
@@ -103,6 +104,8 @@ export function AccountPage() {
           </div>
         </Card>
 
+        <AiCard />
+
         <Card title="Session">
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" onClick={() => void signOut()}>
@@ -115,6 +118,102 @@ export function AccountPage() {
         </Card>
       </main>
       <DeleteAccountDialog open={deleting} onOpenChange={setDeleting} cloudCount={used} onMoveAll={moveAllHome} />
+    </div>
+  )
+}
+
+interface Connection {
+  clientId: string
+  name: string | null
+  createdAt: string | number
+  lastUsed: string | number | null
+}
+
+/** How to connect an AI assistant over MCP, and the apps already connected. */
+function AiCard() {
+  const url = `${location.origin}/mcp`
+  const [copied, setCopied] = useState<string | null>(null)
+  const [apps, setApps] = useState<Connection[] | null>(null)
+  const load = () => api<Connection[]>('/connections').then(setApps, () => setApps([]))
+  useEffect(() => {
+    void load()
+  }, [])
+
+  const copy = (text: string) => {
+    void navigator.clipboard.writeText(text)
+    setCopied(text)
+    setTimeout(() => setCopied(null), 1500)
+  }
+  const cli = `claude mcp add --transport http vec ${url}`
+  const disconnect = async (a: Connection) => {
+    try {
+      await api(`/connections/${encodeURIComponent(a.clientId)}`, { method: 'DELETE' })
+      toast.success(`Disconnected ${a.name ?? 'the app'}`)
+      void load()
+    } catch (err) {
+      toast.error((err as Error).message)
+    }
+  }
+
+  return (
+    <Card title="AI assistants" icon={<Bot className="size-4" />}>
+      <p className="text-sm text-muted-foreground">
+        Let Claude or another MCP client read and edit your cloud graphs; you watch the changes appear live. It asks you to sign in and
+        approve the first time.
+      </p>
+      <CopyField label="Server URL" value={url} copied={copied === url} onCopy={() => copy(url)} />
+      <div className="mt-3 grid gap-2 text-sm">
+        <p>
+          <b className="font-medium">claude.ai</b>
+          <span className="text-muted-foreground"> — Settings → Connectors → Add custom connector, paste the URL.</span>
+        </p>
+        <p>
+          <b className="font-medium">Claude Code</b>
+          <span className="text-muted-foreground"> — run this, then </span>
+          <code className="rounded bg-muted px-1">/mcp</code>
+          <span className="text-muted-foreground"> to sign in:</span>
+        </p>
+      </div>
+      <CopyField value={cli} copied={copied === cli} onCopy={() => copy(cli)} />
+
+      <h3 className="mt-5 mb-2 text-sm font-medium">Connected apps</h3>
+      {apps === null ? (
+        <Loader2 className="size-4 animate-spin text-muted-foreground" />
+      ) : apps.length === 0 ? (
+        <p className="text-sm text-muted-foreground">None yet.</p>
+      ) : (
+        <ul className="divide-y rounded-lg border">
+          {apps.map((a) => (
+            <li key={a.clientId} className="flex items-center gap-3 px-3 py-2 text-sm">
+              <Bot className="size-4 shrink-0 text-muted-foreground" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-medium">{a.name || 'Unnamed app'}</div>
+                <div className="truncate text-xs text-muted-foreground">
+                  Connected {relativeTime(new Date(a.createdAt).getTime())}
+                  {a.lastUsed ? ` · signed in ${relativeTime(new Date(a.lastUsed).getTime())}` : ''}
+                </div>
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => void disconnect(a)}>
+                <Unplug /> Disconnect
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  )
+}
+
+function CopyField({ label, value, copied, onCopy }: { label?: string; value: string; copied: boolean; onCopy: () => void }) {
+  return (
+    <div className="mt-3">
+      {label ? <div className="mb-1 text-xs text-muted-foreground">{label}</div> : null}
+      <div className="flex items-center gap-1 rounded-lg border bg-muted/40 py-1 pr-1 pl-3">
+        <code className="min-w-0 flex-1 truncate text-sm">{value}</code>
+        <Button variant="ghost" size="icon-sm" aria-label="Copy" onClick={onCopy}>
+          {copied ? <Check /> : <Copy />}
+        </Button>
+      </div>
     </div>
   )
 }

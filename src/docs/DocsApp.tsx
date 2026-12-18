@@ -9,7 +9,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronRight, Moon, Search, Sun } 
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { cn } from '@/lib/utils'
-import { Angles, Functions, GettingStarted, Keyboard, ReferenceIntro, Syntax, Types, Viewport } from './Guide'
+import { Angles, Cloud, Functions, GettingStarted, Keyboard, ReferenceIntro, Syntax, Types, Viewport } from './Guide'
 import { Kbd } from './prose'
 import { Reference } from './Reference'
 import { PAGES, pageOf, TOC, type TocEntry } from './toc'
@@ -35,6 +35,7 @@ const PAGE_CONTENT: Record<string, () => ReactNode> = {
     </section>
   ),
   viewport: () => <Viewport />,
+  cloud: () => <Cloud />,
   keyboard: () => <Keyboard />,
 }
 
