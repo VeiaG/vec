@@ -153,13 +153,13 @@
     font-style: italic;
 }
 
-/* View-cube neighbour tabs */
+/* View-cube neighbour tabs: filled with the face's axis color, text in the page background color. */
 .vp-cube-tab {
-    background: color-mix(in oklab, var(--background) 85%, transparent);
-    border-color: var(--border);
-    backdrop-filter: blur(4px);
-    transition: background-color 120ms;
+    color: var(--background);
+    opacity: 0.85;
+    transition: opacity 120ms, filter 120ms;
 }
 .vp-cube-tab:hover {
-    background: var(--muted);
+    opacity: 1;
+    filter: brightness(1.12);
 }

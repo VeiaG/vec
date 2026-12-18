@@ -48,7 +48,10 @@ function nearestFace(v: THREE.Vector3): [Face, number] {
 }
 
 const SIZE = 104
-const MARGIN = 20 // room around the cube for the neighbour tabs
+const MARGIN = 0
+/** Half the on-screen size of a face seen head-on: cube 1.2 wide in a 2.2-wide ortho frustum. */
+const FACE_HALF = (SIZE / 2) * (1.2 / 2.2)
+const TAB_GAP = 3
 type Side = 'up' | 'down' | 'left' | 'right'
 
 export class ViewCube {
@@ -68,7 +71,7 @@ export class ViewCube {
 
   constructor(parent: HTMLElement) {
     this.el = document.createElement('div')
-    this.el.className = 'pointer-events-none absolute top-11 right-0 transition-opacity duration-300 select-none'
+    this.el.className = 'pointer-events-none absolute top-12 right-3 transition-opacity duration-300 select-none'
     this.el.style.width = this.el.style.height = `${SIZE + 2 * MARGIN}px`
     parent.appendChild(this.el)
 
@@ -106,15 +109,19 @@ export class ViewCube {
     const b = document.createElement('button')
     b.type = 'button'
     const horizontal = side === 'up' || side === 'down'
-    const long = 56
-    const short = 15
+    const long = Math.round(FACE_HALF * 2)
+    const short = 14
+    // Hug the face: tabs sit TAB_GAP px outside the face edges, not the canvas edges.
+    const c = MARGIN + SIZE / 2
+    const near = c - FACE_HALF - TAB_GAP - short
+    const far = c + FACE_HALF + TAB_GAP
     b.className =
-      'vp-cube-tab pointer-events-auto absolute hidden items-center justify-center rounded-[4px] border text-[8px] font-bold tracking-wide'
+      'vp-cube-tab pointer-events-auto absolute hidden items-center justify-center rounded-[4px] text-[8px] font-bold tracking-wide'
     Object.assign(b.style, {
       width: `${horizontal ? long : short}px`,
       height: `${horizontal ? short : long}px`,
-      left: horizontal ? `${MARGIN + (SIZE - long) / 2}px` : side === 'left' ? `${MARGIN - short - 1}px` : `${MARGIN + SIZE + 1}px`,
-      top: !horizontal ? `${MARGIN + (SIZE - long) / 2}px` : side === 'up' ? `${MARGIN - short - 1}px` : `${MARGIN + SIZE + 1}px`,
+      left: `${horizontal ? c - long / 2 : side === 'left' ? near : far}px`,
+      top: `${!horizontal ? c - long / 2 : side === 'up' ? near : far}px`,
       writingMode: horizontal ? '' : 'vertical-rl',
       transform: side === 'left' ? 'rotate(180deg)' : '',
     })
@@ -171,7 +178,7 @@ export class ViewCube {
       tab.dataset.face = face
       tab.textContent = face.toUpperCase()
       tab.title = `Look from ${face}`
-      tab.style.color = FACE_COLOR[face]
+      tab.style.background = FACE_COLOR[face]
       tab.style.display = 'flex'
     }
   }

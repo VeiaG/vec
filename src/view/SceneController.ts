@@ -222,6 +222,11 @@ export class SceneController {
       this.mode = mode
       this.ctrl3.enabled = mode === '3d'
       this.ctrl2.enabled = mode === '2d'
+      // A projection chosen before the first mode (e.g. restored 'ortho') applies now.
+      if (mode === '3d' && this.persp.fov !== this.fov3) {
+        this.applyCam(this.persp, { ...this.perspState(), fov: this.fov3 })
+        this.finish3D(this.ctrl3.target.clone())
+      }
       this.dirty = true
       return
     }
