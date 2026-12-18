@@ -212,13 +212,18 @@ export const BUILTINS: Record<string, Builtin> = {
     },
   },
   reflect: {
-    sig: 'reflect(v, normal)',
-    doc: 'Mirror v across the plane/line through the origin with the given normal.',
+    sig: 'reflect(v, normal | plane)',
+    doc: 'Mirror v across the plane/line through the origin with that normal. A point reflected in a plane uses the real plane (offset included); vectors only flip direction.',
     arity: [2],
     fn: (a) => {
       const v = comps(a[0], 'reflect', 0)
       const n = a[1].kind === 'plane' ? a[1].n : comps(a[1], 'reflect', 1)
       sameDims(v, n, 'reflect')
+      if (a[0].kind === 'point' && a[1].kind === 'plane') {
+        // P' = P − 2 (N·P + d) / |N|² · N
+        const k = (2 * (M.dot(n, v) + a[1].d)) / M.dot(n, n)
+        return point(M.sub(v, M.scale(n, k)))
+      }
       const r = M.reflect(v, n)
       return a[0].kind === 'point' ? point(r) : vector(r)
     },

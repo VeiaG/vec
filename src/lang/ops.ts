@@ -121,6 +121,7 @@ export function binary(op: Op, a: Value, b: Value): Value {
       if (b.kind === 'vector') return vector(M.scale(b.c, a.v), b.dir)
       if (b.kind === 'point') return point(M.scale(b.c, a.v))
       if (b.kind === 'arrow') return { kind: 'arrow', from: b.from, v: M.scale(b.v, a.v) }
+      if (b.kind === 'matrix') return matrix(M.matScale(b.m, a.v))
     }
     // v * k is the same as k * v.
     if (b.kind === 'scalar') return binary('*', b, a)

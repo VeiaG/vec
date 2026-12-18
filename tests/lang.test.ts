@@ -167,3 +167,12 @@ describe('evaluation', () => {
     expect(formatValue({ kind: 'plane', n: [0, 0, 1], d: -2 })).toBe('1z − 2 = 0')
   })
 })
+
+describe('fixes', () => {
+  it('number × matrix scales the matrix', () => {
+    close(val(['M = 2 * identity(2)', 'M * (1, 3)']), [2, 6])
+  })
+  it('a point reflected in a plane uses the plane offset', () => {
+    close(val(['pl = plane((0, 0, 1), -2)', 'reflect(point(1, 1, 0.5), pl)']), [1, 1, 3.5])
+  })
+})
