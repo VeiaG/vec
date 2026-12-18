@@ -16,6 +16,7 @@ import {
 import { authClient, useSession } from '@/lib/authClient'
 import { useCloud } from '@/state/cloud'
 import { isPlainClick, navigate } from '@/state/router'
+import { GitHubLink } from './GitHubLink'
 
 /** An <a> that navigates inside the app on a plain click. */
 export function AppLink({ to, className, children, ...rest }: { to: string; className?: string; children: ReactNode; 'aria-label'?: string }) {
@@ -48,6 +49,7 @@ export function AppHeader({ children }: { children?: ReactNode }) {
         <a href="/docs" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
           <GraduationCap /> Docs
         </a>
+        <GitHubLink />
         <ThemeButton />
         <AccountButton />
       </div>

@@ -13,6 +13,7 @@ import { Angles, Cloud, Functions, GettingStarted, Keyboard, ReferenceIntro, Syn
 import { Kbd } from './prose'
 import { Reference } from './Reference'
 import { PAGES, pageOf, TOC, type TocEntry } from './toc'
+import { GitHubLink } from '@/components/GitHubLink'
 
 const PLAYGROUND = '/'
 const DOCS = '/docs'
@@ -132,6 +133,7 @@ export function DocsApp() {
           <a href={PLAYGROUND} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
             Open playground <ArrowUpRight />
           </a>
+          <GitHubLink />
           <ThemeButton />
         </div>
       </header>

@@ -33,6 +33,7 @@ import { EXAMPLES } from '@/state/examples'
 import { freeName } from '@/state/persist'
 import { navigate } from '@/state/router'
 import { useStore } from '@/state/store'
+import { GitHubMark, REPO_URL } from './GitHubLink'
 import { deleteWithUndo, InlineName, NewGraphDialog, useImport } from './graphActions'
 
 /** The graph name in the editor header: actions on this graph, renamable in place. The list of graphs is on the home screen. */
@@ -131,6 +132,9 @@ export function GraphMenu() {
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => window.open('/docs', '_blank')}>
             <GraduationCap /> Documentation
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => window.open(REPO_URL, '_blank', 'noreferrer')}>
+            <GitHubMark /> Source on GitHub
           </DropdownMenuItem>
 
           <DropdownMenuSeparator />
