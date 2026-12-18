@@ -16,5 +16,5 @@ const db = openDb(cfg.dataDir)
 const { app } = await createApp(db, cfg)
 
 serve({ fetch: app.fetch, port: cfg.port, hostname: '0.0.0.0' }, (info) => {
-  console.log(`Vec listening on :${info.port} (${cfg.production ? 'production' : 'development'}, data in ${cfg.dataDir})`)
+  console.log(`Vec listening on :${info.port} for ${cfg.baseUrl} (${cfg.production ? 'production' : 'development'}, data in ${cfg.dataDir})`)
 })
