@@ -7,6 +7,7 @@ import { GraphThumb } from '@/components/GraphThumb'
 import { LiveExample } from '@/docs/LiveExample'
 import type { Example as SheetExample } from '@/docs/examples'
 import { EXAMPLES } from '@/state/examples'
+import { ScrollGrid } from './ScrollGrid'
 import { makeLines, type Doc } from '@/state/store'
 import { cn } from '@/lib/utils'
 
@@ -65,7 +66,8 @@ const returning = () => {
 export function Landing() {
   const back = useMemo(() => returning(), [])
   return (
-    <div className="min-h-dvh bg-background text-foreground">
+    <div className="relative min-h-dvh bg-background text-foreground">
+      <ScrollGrid />
       <header className="sticky top-0 z-20 border-b bg-background/85 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-4">
           <a href="/" className="flex items-center gap-2 font-semibold tracking-tight">
@@ -84,7 +86,7 @@ export function Landing() {
         </div>
       </header>
 
-      <main>
+      <main className="relative z-10">
         <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 pt-14 pb-16 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:pt-20">
           <div>
             <p className="text-sm text-muted-foreground">Free · open source · nothing to install</p>
@@ -149,7 +151,7 @@ export function Landing() {
         </section>
       </main>
 
-      <footer className="border-t">
+      <footer className="relative z-10 border-t bg-background">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-6 text-sm text-muted-foreground">
           <span className="flex items-center gap-2 font-medium text-foreground">
             <img src="/favicon.svg" alt="" className="size-4" /> Vec
