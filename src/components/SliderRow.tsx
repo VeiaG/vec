@@ -6,7 +6,8 @@ import { useStore, type Line, type SliderSettings } from '@/state/store'
 
 /** Sensible default range for a fresh slider: [-10, 10], widened to include the value. */
 export function defaultSlider(v: number): SliderSettings {
-  const mag = Math.max(10, 10 ** Math.ceil(Math.log10(Math.abs(v) + 1e-9)))
+  // Smallest power of ten ≥ |v| (at least 10): 10 → ±10, 10.5 → ±100.
+  const mag = Math.abs(v) <= 10 ? 10 : 10 ** Math.ceil(Math.log10(Math.abs(v)))
   return { min: Math.min(-mag, v), max: Math.max(mag, v), step: mag > 100 ? 1 : 0.1 }
 }
 
@@ -53,6 +54,11 @@ export function SliderRow({ line, name, value }: { line: Line; name: string; val
   }, [playing, line, name])
 
   const update = (p: Partial<SliderSettings>) => useStore.getState().patch(line.id, { slider: { ...settings, ...p } })
+  // The default range follows the value, so pin it once the user starts moving the slider —
+  // otherwise the bounds would jump while dragging.
+  const pin = () => {
+    if (!line.slider) update({})
+  }
 
   return (
     <div className="flex items-center gap-1.5 pt-1">
@@ -60,7 +66,10 @@ export function SliderRow({ line, name, value }: { line: Line; name: string; val
         variant="ghost"
         size="icon-xs"
         aria-label={playing ? 'Pause' : 'Play'}
-        onClick={() => setPlaying((p) => !p)}
+        onClick={() => {
+          pin()
+          setPlaying((p) => !p)
+        }}
       >
         {playing ? <Pause /> : <Play />}
       </Button>
@@ -71,7 +80,10 @@ export function SliderRow({ line, name, value }: { line: Line; name: string; val
         max={settings.max}
         step={settings.step}
         value={Math.min(settings.max, Math.max(settings.min, value))}
-        onValueChange={(v) => setValue(line, name, Array.isArray(v) ? v[0] : (v as number), settings.step)}
+        onValueChange={(v) => {
+          pin()
+          setValue(line, name, Array.isArray(v) ? v[0] : (v as number), settings.step)
+        }}
       />
       <BoundInput value={settings.max} onCommit={(max) => max > settings.min && update({ max })} />
       <span className="text-[10px] text-muted-foreground">step</span>

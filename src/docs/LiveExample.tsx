@@ -37,7 +37,8 @@ interface Range {
 
 /** Same default slider range as the app: ±10, ±100, … around the value. */
 function defaultRange(v: number): Range {
-  const mag = Math.max(10, 10 ** Math.ceil(Math.log10(Math.abs(v) + 1e-9)))
+  // Smallest power of ten ≥ |v| (at least 10): 10 → ±10, 10.5 → ±100.
+  const mag = Math.abs(v) <= 10 ? 10 : 10 ** Math.ceil(Math.log10(Math.abs(v)))
   return { min: Math.min(-mag, v), max: Math.max(mag, v), step: mag > 100 ? 1 : 0.1 }
 }
 

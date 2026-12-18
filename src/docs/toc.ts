@@ -10,12 +10,14 @@ export interface TocEntry {
   level: 1 | 2 | 3
   /** Extra text the search matches against (lower-case). */
   search: string
+  /** Page (top-level section id) the entry lives on; filled in below. */
+  page: string
 }
 
 export const REF_GROUPS = referenceGroups()
 export const groupAnchor = (id: string) => `group-${id}`
 
-const s = (id: string, title: string, level: 1 | 2 = 2): TocEntry => ({ id, title, level, search: title.toLowerCase() })
+const s = (id: string, title: string, level: 1 | 2 = 2): TocEntry => ({ id, title, level, search: title.toLowerCase(), page: '' })
 
 /** Guide headings in page order; the reference is spliced in after `reference`. */
 const GUIDE: TocEntry[] = [
@@ -70,8 +72,24 @@ export const TOC: TocEntry[] = [
         title: e.name,
         level: 3,
         search: [e.name, e.sig, BUILTINS[e.name].doc, FN_DOCS[e.name]?.text ?? ''].join(' ').toLowerCase(),
+        page: '',
       }),
     ),
   ]),
   ...VIEWPORT,
 ]
+
+// Every top-level section is its own page; entries below a section belong to it.
+let page = ''
+for (const e of TOC) {
+  if (e.level === 1) page = e.id
+  e.page = page
+}
+
+/** Pages in reading order. */
+export const PAGES = TOC.filter((e) => e.level === 1).map((e) => ({ id: e.id, title: e.title }))
+
+const PAGE_OF = new Map(TOC.map((e) => [e.id, e.page]))
+
+/** The page an anchor is on (unknown anchors → first page). */
+export const pageOf = (id: string) => PAGE_OF.get(id) ?? PAGES[0].id

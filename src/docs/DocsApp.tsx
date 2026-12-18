@@ -1,27 +1,77 @@
-// Documentation page layout: header, a sticky table of contents with search,
-// and the content column.
+// Documentation layout: header, a sticky table of contents with search, and
+// the content column. Each top-level section is its own page, chosen by the
+// URL hash: `#<anchor>` opens the page that anchor is on and scrolls to it.
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTheme } from 'next-themes'
-import { ArrowUpRight, Moon, Search, Sun } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUpRight, Moon, Search, Sun } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { Angles, Functions, GettingStarted, Keyboard, ReferenceIntro, Syntax, Types, Viewport } from './Guide'
 import { Kbd } from './prose'
 import { Reference } from './Reference'
-import { TOC, type TocEntry } from './toc'
+import { PAGES, pageOf, TOC, type TocEntry } from './toc'
 
 const PLAYGROUND = import.meta.env.BASE_URL
 
+const PAGE_CONTENT: Record<string, () => ReactNode> = {
+  'getting-started': () => (
+    <>
+      <Hero />
+      <GettingStarted />
+    </>
+  ),
+  syntax: () => <Syntax />,
+  types: () => <Types />,
+  functions: () => <Functions />,
+  angles: () => <Angles />,
+  reference: () => (
+    <section>
+      <ReferenceIntro />
+      <Reference />
+    </section>
+  ),
+  viewport: () => <Viewport />,
+  keyboard: () => <Keyboard />,
+}
+
+const currentAnchor = () => decodeURIComponent(location.hash.slice(1)) || PAGES[0].id
+
+/** Go to an anchor (a page id or a heading on any page); adds a history entry so Back works. */
+function go(id: string) {
+  if (currentAnchor() === id) scrollToAnchor(id, true)
+  else location.hash = id
+}
+
+function scrollToAnchor(id: string, smooth = false) {
+  // A page id means "top of the page" (its first heading sits under the hero / at the top anyway).
+  const el = PAGES.some((p) => p.id === id) ? null : document.getElementById(id)
+  if (el) el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' })
+  else window.scrollTo({ top: 0 })
+}
+
 export function DocsApp() {
   const [query, setQuery] = useState('')
-  const active = useScrollSpy()
+  const [anchor, setAnchor] = useState(currentAnchor)
+  const page = pageOf(anchor)
+  const active = useScrollSpy(page)
 
-  // The content is rendered by script, so the browser can't jump to #anchor on load by itself.
   useEffect(() => {
-    const id = decodeURIComponent(location.hash.slice(1))
-    if (id) document.getElementById(id)?.scrollIntoView({ block: 'start' })
+    const onHash = () => setAnchor(currentAnchor())
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
   }, [])
+
+  // The content is rendered by script, so scroll to the anchor ourselves once its page is in.
+  useLayoutEffect(() => scrollToAnchor(anchor), [anchor])
+
+  useEffect(() => {
+    document.title = `${PAGES.find((p) => p.id === page)?.title ?? 'Docs'} · Vector Playground docs`
+  }, [page])
+
+  const i = PAGES.findIndex((p) => p.id === page)
+  const prev = PAGES[i - 1]
+  const next = PAGES[i + 1]
 
   return (
     <div className="min-h-dvh">
@@ -43,27 +93,39 @@ export function DocsApp() {
 
       <div className="mx-auto flex max-w-[1400px]">
         <aside className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-64 shrink-0 flex-col border-r lg:flex">
-          <TocNav query={query} setQuery={setQuery} active={active} />
+          <TocNav query={query} setQuery={setQuery} active={active} page={page} />
         </aside>
 
         <main className="min-w-0 flex-1 px-5 pt-10 pb-32 sm:px-8 lg:px-14">
           <div className="mx-auto max-w-3xl">
-            <Hero />
-            <GettingStarted />
-            <Syntax />
-            <Types />
-            <Functions />
-            <Angles />
-            <section>
-              <ReferenceIntro />
-              <Reference />
-            </section>
-            <Viewport />
-            <Keyboard />
+            {PAGE_CONTENT[page]?.()}
+            <nav className="mt-20 grid grid-cols-2 gap-3 border-t pt-6">
+              {prev ? <PageLink to={prev} dir="prev" /> : <span />}
+              {next ? <PageLink to={next} dir="next" /> : null}
+            </nav>
           </div>
         </main>
       </div>
     </div>
+  )
+}
+
+function PageLink({ to, dir }: { to: { id: string; title: string }; dir: 'prev' | 'next' }) {
+  return (
+    <a
+      href={`#${to.id}`}
+      className={cn(
+        'group flex flex-col gap-0.5 rounded-lg border px-4 py-3 transition-colors hover:bg-muted/60',
+        dir === 'next' && 'col-start-2 items-end text-right',
+      )}
+    >
+      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+        {dir === 'prev' ? <ArrowLeft className="size-3" /> : null}
+        {dir === 'prev' ? 'Previous' : 'Next'}
+        {dir === 'next' ? <ArrowRight className="size-3" /> : null}
+      </span>
+      <span className="font-medium">{to.title}</span>
+    </a>
   )
 }
 
@@ -89,8 +151,8 @@ function ThemeButton() {
   )
 }
 
-/** Id of the last heading scrolled past the header. */
-function useScrollSpy(): string | null {
+/** Id of the last heading scrolled past the header (re-evaluated when the page changes). */
+function useScrollSpy(page: string): string | null {
   const [active, setActive] = useState<string | null>(null)
   useEffect(() => {
     let raf = 0
@@ -110,24 +172,31 @@ function useScrollSpy(): string | null {
       window.removeEventListener('scroll', onScroll)
       cancelAnimationFrame(raf)
     }
-  }, [])
+  }, [page])
   return active
 }
 
-function jumpTo(id: string) {
-  const el = document.getElementById(id)
-  if (!el) return
-  el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  history.replaceState(null, '', `#${id}`)
-}
-
-function TocNav({ query, setQuery, active }: { query: string; setQuery: (q: string) => void; active: string | null }) {
+function TocNav({
+  query,
+  setQuery,
+  active,
+  page,
+}: {
+  query: string
+  setQuery: (q: string) => void
+  active: string | null
+  page: string
+}) {
   const input = useRef<HTMLInputElement>(null)
   const nav = useRef<HTMLElement>(null)
   const q = query.trim().toLowerCase()
 
-  // With a query: matching entries only (functions match on name, signature and description).
-  const entries = useMemo<TocEntry[]>(() => (q ? TOC.filter((e) => e.search.includes(q)) : TOC), [q])
+  // With a query: matching entries from every page (functions match on name, signature and description).
+  // Without: all pages, with the current page's headings expanded.
+  const entries = useMemo<TocEntry[]>(
+    () => (q ? TOC.filter((e) => e.search.includes(q)) : TOC.filter((e) => e.level === 1 || e.page === page)),
+    [q, page],
+  )
 
   // "/" focuses the search box, like many docs sites.
   useEffect(() => {
@@ -142,16 +211,15 @@ function TocNav({ query, setQuery, active }: { query: string; setQuery: (q: stri
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // Keep the active entry visible inside the TOC's own scroll area (without scrolling the page).
+  // On a page change, bring the page's entry into the TOC's view. Scrolling the content never
+  // moves the TOC, so it stays where you left it.
   useEffect(() => {
     const box = nav.current
-    const el = box?.querySelector<HTMLElement>(`[data-id="${active}"]`)
+    const el = box?.querySelector<HTMLElement>(`[data-id="${page}"]`)
     if (!box || !el) return
     const top = el.offsetTop - box.offsetTop
-    if (top < box.scrollTop + 40 || top > box.scrollTop + box.clientHeight - 60) {
-      box.scrollTo({ top: top - box.clientHeight / 3 })
-    }
-  }, [active])
+    if (top < box.scrollTop || top > box.scrollTop + box.clientHeight - 80) box.scrollTo({ top: top - 8 })
+  }, [page])
 
   return (
     <>
@@ -163,7 +231,7 @@ function TocNav({ query, setQuery, active }: { query: string; setQuery: (q: stri
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && entries[0]) jumpTo(entries[0].id)
+              if (e.key === 'Enter' && entries[0]) go(entries[0].id)
               if (e.key === 'Escape') setQuery('')
             }}
             placeholder="Search functions…"
@@ -182,16 +250,18 @@ function TocNav({ query, setQuery, active }: { query: string; setQuery: (q: stri
             key={e.id}
             href={`#${e.id}`}
             data-id={e.id}
+            data-page={PAGES.find((p) => p.id === e.page)?.title}
             onClick={(ev) => {
               ev.preventDefault()
-              jumpTo(e.id)
+              go(e.id)
             }}
             className={cn(
               'block truncate rounded-md px-2 py-1 transition-colors hover:bg-muted hover:text-foreground',
               e.level === 1 && 'mt-3 font-medium text-foreground first:mt-0',
               e.level === 2 && 'pl-4 text-muted-foreground',
               e.level === 3 && 'py-0.5 pl-6 font-mono text-[12.5px] text-muted-foreground',
-              active === e.id && 'bg-muted text-foreground',
+              (active === e.id || (e.level === 1 && e.id === page && !q)) && 'bg-muted text-foreground',
+              q && e.page !== page && e.level > 1 && 'after:ml-1.5 after:text-[11px] after:text-muted-foreground/70 after:content-[attr(data-page)]',
             )}
           >
             {e.title}
