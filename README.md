@@ -109,9 +109,12 @@ answers `GET /healthz`.
 
 The MCP endpoint is `<BETTER_AUTH_URL>/mcp`. claude.ai can only reach it over public HTTPS.
 
-**Coolify, Dokploy, CapRover and similar:** point a new resource at the repository and pick the
-*Dockerfile* build pack. Set the port to **3000**, the health check to `/healthz`, add the variables
-above and a persistent storage mount at `/app/data`.
+**Coolify:** create a resource from the repository with the *Docker Compose* build pack. It uses
+[`docker-compose.yml`](docker-compose.yml), which has Coolify generate the secret, take the URL from the
+domain you set for the `vec` service, and keep the database in a volume. Set the domain, deploy, sign up.
+
+**Dokploy, CapRover and similar:** use the *Dockerfile* build pack, port **3000**, health check
+`/healthz`, the variables above and a persistent volume at `/app/data`.
 
 **Limits.** Browser graphs have no limits. Cloud graphs default to 5 per user, at most 1000 lines and
 256 KB each, and 120 saves a minute. On top of that there is a server-wide cap of 2000 graphs and
