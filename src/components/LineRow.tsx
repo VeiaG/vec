@@ -16,6 +16,10 @@ import { focusMatrix, MatrixEditor } from './MatrixEditor'
 import { SliderRow } from './SliderRow'
 import { ValueView } from './ValueView'
 
+/** Row buttons show on hover / while the row has focus; hidden ones take no clicks. */
+const ROW_ACTION_HIDDEN =
+  'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100'
+
 interface Props {
   line: Line
   index: number
@@ -172,11 +176,11 @@ export function LineRow({ line, index, result, isLast }: Props) {
 
         {/* Row actions */}
         {/* Hidden buttons don't take clicks: only what you can see can delete. */}
-        <div className="absolute top-1.5 right-1 flex items-start gap-0.5 [&>*:not([data-keep])]:pointer-events-none [&>*:not([data-keep])]:opacity-0 group-focus-within:[&>*]:pointer-events-auto group-focus-within:[&>*]:opacity-100 group-hover:[&>*]:pointer-events-auto group-hover:[&>*]:opacity-100">
+        <div className="absolute top-1.5 right-1 flex items-start gap-0.5">
           {isMatrixWithBasis ? (
             <Button
-              data-keep={line.showBasis ? '' : undefined}
               variant={line.showBasis ? 'secondary' : 'ghost'}
+              className={line.showBasis ? undefined : ROW_ACTION_HIDDEN}
               size="icon-xs"
               title="Show how this matrix transforms the basis vectors"
               onClick={() => patch(line.id, { showBasis: !line.showBasis, visible: true })}
@@ -184,7 +188,7 @@ export function LineRow({ line, index, result, isLast }: Props) {
               <Axis3d />
             </Button>
           ) : null}
-          <Button variant="ghost" size="icon-xs" aria-label="Delete line" onClick={() => remove(line.id)}>
+          <Button variant="ghost" size="icon-xs" aria-label="Delete line" className={ROW_ACTION_HIDDEN} onClick={() => remove(line.id)}>
             <X />
           </Button>
         </div>
