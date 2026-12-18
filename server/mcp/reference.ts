@@ -29,6 +29,12 @@ Affine rules: point − point = vector, point ± vector = point, vector ± vecto
 Text: "double quotes", joined with + ("|v| = " + length(v)), or templates in backticks: \`|v| = \${length(v)}\`. \\n breaks a line.
 label(P, text[, place]) draws text next to point P; place is "right" (default), "left", "above", "below" or "center".
 
+Picture: values are plain numbers; a graph setting only decides how 3D is drawn (update_graph_settings, \`coordinates\`):
+- "z-up" (default): Z points up, right-handed (math, Blender, GeoGebra).
+- "y-up": Y points up, right-handed (OpenGL, three.js); +Z points toward the viewer.
+- "y-up-left": Y points up, left-handed (Unity, DirectX, many graphics books); +Z points into the screen, so cross(a, b) looks mirrored.
+2D always shows the XY plane. Use the convention of the user's book or engine so their numbers look right.
+
 Angles follow the graph's setting (degrees by default; see update_graph_settings).
 Errors are per line; lines that depend on a broken line report that too. Unknown names are listed as "undefined" — define them (often as a slider) to fix it.
 
