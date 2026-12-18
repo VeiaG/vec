@@ -123,7 +123,7 @@ describe('MCP with OAuth', () => {
     expect(init.body.result.instructions).toMatch(/get_language_reference/)
 
     const tools = (await rpc('tools/list')).body.result.tools.map((t: { name: string }) => t.name)
-    expect(tools).toEqual(expect.arrayContaining(['list_graphs', 'get_graph', 'create_graph', 'add_lines', 'update_line', 'delete_lines', 'evaluate']))
+    expect(tools).toEqual(expect.arrayContaining(['list_graphs', 'get_graph', 'create_graph', 'add_lines', 'update_lines', 'replace_lines', 'delete_lines', 'evaluate']))
 
     expect((await call('get_language_reference')).content[0].text).toMatch(/cross\(a, b\)/)
 
@@ -136,8 +136,8 @@ describe('MCP with OAuth', () => {
     const events: number[] = []
     const off = onGraphChange(id, (e) => events.push(e.version))
     const added = (await call('add_lines', { graph_id: id, lines: ['u = q * w', 'a = (1, 1)'], group: 'Helpers' })).content[0].text
-    // Each new line gets its own color, like in the editor.
-    expect(new Set(added.match(/#[0-9a-f]{6}/g)).size).toBe(4)
+    // New lines get unused colors, except that a group's lines share one.
+    expect(new Set(added.match(/#[0-9a-f]{6}/g)).size).toBe(3)
     expect(added).toContain('[group] Helpers')
     expect(added).toMatch(/unknown name 'q'|undefined: q/)
     await call('add_lines', { graph_id: id, lines: ['q = 3'], after_line: 0 })
@@ -148,18 +148,65 @@ describe('MCP with OAuth', () => {
     expect(g).toMatch(/1 {2}q = 3/)
     if (/✗/.test(g)) throw new Error(g)
 
-    const upd = (await call('update_line', { graph_id: id, line: 2, text: 'v = (3, 4)', color: '#123456' })).content[0].text
+    const upd = (
+      await call('update_lines', {
+        graph_id: id,
+        changes: [
+          { line: 2, text: 'v = (3, 4)', color: '#123456' },
+          { line: 3, color: '#654321', hidden: true },
+        ],
+      })
+    ).content[0].text
     expect(upd).toContain('#123456')
+    expect(upd).toMatch(/#654321, hidden/)
     const del = (await call('delete_lines', { graph_id: id, lines: [4] })).content[0].text // the group header
     expect(del).not.toContain('[group]')
-    expect((await call('update_line', { graph_id: id, line: 99, text: 'x' })).isError).toBe(true)
+    expect((await call('update_lines', { graph_id: id, changes: [{ line: 99, text: 'x' }] })).isError).toBe(true)
 
     expect((await call('evaluate', { lines: ['cross((1,0,0), (0,1,0))'] })).content[0].text).toContain('(0, 0, 1)')
     expect((await call('list_graphs')).content[0].text).toContain('Agent graph')
   })
 
+  it('builds a scene with groups and colors in one call, and answers briefly for big graphs', async () => {
+    const created = (await call('create_graph', { name: 'Scene', lines: ['p = (0, 0, 0)'], coordinates: 'y-up-left' })).content[0].text
+    expect(created).toMatch(/Y up, left-handed/)
+    const id = /id (c[a-z0-9]+)/.exec(created)![1]
+    const many = Array.from({ length: 40 }, (_, i) => `k${i} = ${i}`)
+    const out = (
+      await call('replace_lines', {
+        graph_id: id,
+        lines: [
+          'p = (0, 0, 0)',
+          { group: 'Camera', color: '#3e63dd', lines: ['eye = (0, 1, -5)', { text: 'look = (0, 0, 1)', color: '#e5484d' }] },
+          { group: 'Triangle', lines: ['a = (1, 0, 0)', 'b = (0, 1, 0)', 'segment(a, b)'] },
+          ...many,
+        ],
+      })
+    ).content[0].text
+    expect(out).toMatch(/\[group\] Camera/)
+    expect(out).toMatch(/eye = \(0, 1, -5\)[\s\S]*#3e63dd/)
+    expect(out).toMatch(/look = \(0, 0, 1\)[\s\S]*#e5484d/)
+    // The triangle's lines share one color: the first one's.
+    const tri = /\[group\] Triangle([\s\S]*?)k0 =/.exec(out)![1]
+    expect(new Set(tri.match(/#[0-9a-f]{6}/g)).size).toBe(1)
+
+    // A small edit to a big graph lists just what changed.
+    const small = (await call('add_lines', { graph_id: id, lines: ['c = (0, 0, 1)'], group: 'Triangle' })).content[0].text
+    expect(small).toMatch(/Changed lines/)
+    expect(small).not.toContain('k10 =')
+    expect(small).toContain(tri.match(/#[0-9a-f]{6}/)![0]) // took the group's color
+
+    // Moving a line into another group.
+    const now = (await call('get_graph', { graph_id: id })).content[0].text as string
+    const n = now.split('\n').find((l) => /^\s*\d+\s+k3 =/.test(l))!.trim().split(/\s+/)[0]
+    const moved = (await call('update_lines', { graph_id: id, changes: [{ line: Number(n), group: 'Camera' }] })).content[0].text
+    expect(moved).toMatch(/5 +k3 = 3[\s\S]*group “Camera”/)
+    const setting = (await call('update_graph_settings', { graph_id: id, coordinates: 'z-up' })).content[0].text
+    expect(setting).toMatch(/Z up/)
+  })
+
   it('applies the user’s limits and rejects other tokens', async () => {
-    for (let i = 0; i < 4; i++) await call('create_graph', { name: `g${i}` })
+    for (let i = 0; i < 3; i++) await call('create_graph', { name: `g${i}` })
     const sixth = await call('create_graph', { name: 'one too many' })
     expect(sixth.isError).toBe(true)
     expect(sixth.content[0].text).toMatch(/cloud graphs/)

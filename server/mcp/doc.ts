@@ -24,6 +24,17 @@ export interface SDoc {
   a?: 'rad'
   m?: '2d' | '3d'
   p?: 'ortho'
+  /** Coordinate system: absent = Z up (right-handed); 'y' = Y up; 'yl' = Y up, left-handed. */
+  cs?: 'y' | 'yl'
+}
+
+export type Coords = 'z-up' | 'y-up' | 'y-up-left'
+const CS_IN: Record<string, Coords> = { y: 'y-up', yl: 'y-up-left' }
+const CS_OUT: Record<Coords, SDoc['cs']> = { 'z-up': undefined, 'y-up': 'y', 'y-up-left': 'yl' }
+export const COORDS_TEXT: Record<Coords, string> = {
+  'z-up': 'Z up, right-handed (math, Blender)',
+  'y-up': 'Y up, right-handed (OpenGL, three.js)',
+  'y-up-left': 'Y up, left-handed (Unity, DirectX; +Z points into the screen)',
 }
 
 /** Editable line: group membership is a reference, so inserting and deleting keeps it right. */
@@ -43,6 +54,7 @@ export interface Doc {
   angle: 'deg' | 'rad'
   view: 'auto' | '2d' | '3d'
   projection: 'persp' | 'ortho'
+  coords: Coords
 }
 
 export const PALETTE = ['#e5484d', '#3e63dd', '#30a46c', '#8e4ec6', '#f76b15', '#12a594', '#d6409f', '#a18072']
@@ -52,7 +64,13 @@ export function fromStored(d: SDoc): Doc {
   d.l.forEach((s, i) => {
     if (s.g !== undefined && d.l[s.g]?.k === 'g') lines[i].group = lines[s.g]
   })
-  return { lines, angle: d.a === 'rad' ? 'rad' : 'deg', view: d.m ?? 'auto', projection: d.p === 'ortho' ? 'ortho' : 'persp' }
+  return {
+    lines,
+    angle: d.a === 'rad' ? 'rad' : 'deg',
+    view: d.m ?? 'auto',
+    projection: d.p === 'ortho' ? 'ortho' : 'persp',
+    coords: (d.cs && CS_IN[d.cs]) || 'z-up',
+  }
 }
 
 export function toStored(doc: Doc): SDoc {
@@ -76,6 +94,8 @@ export function toStored(doc: Doc): SDoc {
   if (doc.angle === 'rad') out.a = 'rad'
   if (doc.view !== 'auto') out.m = doc.view
   if (doc.projection === 'ortho') out.p = 'ortho'
+  const cs = CS_OUT[doc.coords]
+  if (cs) out.cs = cs
   return out
 }
 
@@ -133,16 +153,28 @@ export function report(doc: Doc): LineReport[] {
   })
 }
 
-/** Compact text listing, easy for a model to read. */
-export function listing(name: string, id: string, doc: Doc): string {
+/** The color of a group: its first line's. */
+export const groupColor = (doc: Doc, header: Line) => doc.lines.find((l) => l.group === header && l.c)?.c
+
+/**
+ * Compact text listing, easy for a model to read. With `only`, just those lines plus any line
+ * with an error (a short answer after an edit to a big graph).
+ */
+export function listing(name: string, id: string, doc: Doc, only?: Set<Line>): string {
   const rows = report(doc)
   const errors = rows.filter((r) => r.error).length
   const head = [
     `Graph “${name}” (id ${id}) — ${rows.length} lines${errors ? `, ${errors} with errors` : ''}`,
-    `Settings: angles in ${doc.angle === 'deg' ? 'degrees' : 'radians'}, view ${doc.view}, ${doc.projection === 'ortho' ? 'orthographic' : 'perspective'} projection`,
+    `Settings: angles in ${doc.angle === 'deg' ? 'degrees' : 'radians'}, view ${doc.view}, ${doc.projection === 'ortho' ? 'orthographic' : 'perspective'} projection, coordinates ${COORDS_TEXT[doc.coords]}`,
     '',
   ]
-  const body = rows.map((r) => {
+  const shown = only ? rows.filter((r, i) => only.has(doc.lines[i]) || r.error) : rows
+  if (only) {
+    head.push(
+      shown.length ? 'Changed lines (and any line with an error); call get_graph for the rest:' : 'No lines with errors. Call get_graph to see all lines.',
+    )
+  }
+  const body = shown.map((r) => {
     const n = String(r.line).padStart(3)
     const indent = r.group ? '    ' : ''
     if (r.kind === 'group') return `${n}  [group] ${r.text}${r.hidden ? '  (hidden)' : ''}`
@@ -151,7 +183,7 @@ export function listing(name: string, id: string, doc: Doc): string {
     else if (r.value !== undefined && r.kind === 'definition') out += `\n       ${indent}= ${r.value}  · ${r.type}`
     else if (r.type) out += `\n       ${indent}· ${r.type}`
     if (r.missing?.length) out += `\n       ${indent}? undefined: ${r.missing.join(', ')}`
-    const flags = [r.color, r.hidden ? 'hidden' : ''].filter(Boolean).join(', ')
+    const flags = [r.color, r.hidden ? 'hidden' : '', only && r.group ? `group “${r.group}”` : ''].filter(Boolean).join(', ')
     if (flags && r.kind === 'definition') out += `  [${flags}]`
     return out
   })
