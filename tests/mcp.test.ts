@@ -211,6 +211,24 @@ describe('MCP with OAuth', () => {
       .split(/\s+/)[0]
     const moved = (await call('update_lines', { graph_id: id, changes: [{ line: Number(n), group: 'Camera' }] })).content[0].text
     expect(moved).toMatch(/5 +k3 = 3[\s\S]*group “Camera”/)
+
+    // Group descriptions: set with the group, changed on the header, refused on other lines.
+    const described = (
+      await call('add_lines', { graph_id: id, lines: ['m = 1'], group: 'Camera', group_description: 'Eye and view direction' })
+    ).content[0].text
+    expect(described).toMatch(/\[group\] Camera\n +description: Eye and view direction/)
+    const header = (await call('get_graph', { graph_id: id })).content[0].text.match(/(\d+) +\[group\] Triangle/)![1]
+    const changed = (await call('update_lines', { graph_id: id, changes: [{ line: Number(header), description: 'Three corners' }] })).content[0].text
+    expect(changed).toMatch(/\[group\] Triangle\n +description: Three corners/)
+    const cleared = (await call('update_lines', { graph_id: id, changes: [{ line: Number(header), description: '' }] })).content[0].text
+    expect(cleared).not.toContain('Three corners')
+    const notGroup = await call('update_lines', { graph_id: id, changes: [{ line: 1, description: 'x' }] })
+    expect(notGroup.isError).toBe(true)
+    expect(notGroup.content[0].text).toMatch(/isn't a group header/)
+    const replaced = (
+      await call('replace_lines', { graph_id: id, lines: [{ group: 'Axes', description: 'The three unit vectors', lines: ['i = (1, 0, 0)'] }] })
+    ).content[0].text
+    expect(replaced).toMatch(/\[group\] Axes\n +description: The three unit vectors/)
     const setting = (await call('update_graph_settings', { graph_id: id, coordinates: 'z-up' })).content[0].text
     expect(setting).toMatch(/Z up/)
     // Unknown arguments are an error, not silently dropped.

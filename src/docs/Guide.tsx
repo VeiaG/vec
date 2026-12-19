@@ -53,7 +53,7 @@ export function GettingStarted() {
 
       <H3 id="notes">Notes</H3>
       <P>
-        A line starting with <C>//</C> is a note: it is shown in italics and ignored. Empty lines are ignored too.
+        A line starting with <C>//</C> is a note: it is shown as plain text, wraps when it's long, and is ignored. Empty lines are ignored too.
       </P>
       <LiveExample example={EX.notes} />
 
@@ -67,6 +67,10 @@ export function GettingStarted() {
         <li>The chevron collapses a group: its lines are still evaluated and drawn, they just don't take space in the sidebar.</li>
         <li>The eye on the header hides everything the group draws, without touching each line's own checkbox.</li>
         <li>Dragging the header moves the whole group. Enter in the group name adds a line inside it.</li>
+        <li>
+          Right-click the header → <em>Add description</em> to say what the group shows, in a sentence or two under its name. Unlike
+          a <C>//</C> note above the group, the description travels with it.
+        </li>
         <li>
           Groups only organize: names stay global, so <C>v</C> in one group is the same <C>v</C> everywhere, and lines in different
           groups can refer to each other freely.

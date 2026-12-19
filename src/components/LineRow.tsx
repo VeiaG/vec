@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils'
 import { ColorPicker } from './ColorPicker'
 import { LineMenuItems } from './LineMenu'
 import { MatrixEditor, onOpenMatrixEditor } from './MatrixEditor'
+import { AutoTextarea } from './AutoTextarea'
 import { SliderRow } from './SliderRow'
 import { ValueView } from './ValueView'
 
@@ -35,7 +36,7 @@ export function LineRow({ line, number, member, result, isLast }: Props) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: line.id,
   })
-  const inputRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const focusId = useStore((s) => s.focusId)
   const focusCaret = useStore((s) => s.focusCaret)
   const { setText, insertAfter, remove, patch, focus } = useStore.getState()
@@ -58,7 +59,10 @@ export function LineRow({ line, number, member, result, isLast }: Props) {
     focus(null)
   }, [focusId, focusCaret, line.id, focus])
 
-  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  // A note is prose: it wraps over as many rows as it needs (still one line of the sheet).
+  const isNoteText = line.text.trimStart().startsWith('//')
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     const all = useStore.getState().lines
     // Arrow keys walk the rows as shown (collapsed groups skipped).
     const lines = visibleRows(all)
@@ -69,10 +73,10 @@ export function LineRow({ line, number, member, result, isLast }: Props) {
     } else if (e.key === 'Backspace' && line.text === '' && all.length > 1) {
       e.preventDefault()
       remove(line.id)
-    } else if (e.key === 'ArrowUp' && index > 0) {
+    } else if (e.key === 'ArrowUp' && index > 0 && !caretMovesWithin(e.currentTarget, -1)) {
       e.preventDefault()
       focus(lines[index - 1].id)
-    } else if (e.key === 'ArrowDown' && index < lines.length - 1) {
+    } else if (e.key === 'ArrowDown' && index < lines.length - 1 && !caretMovesWithin(e.currentTarget, 1)) {
       e.preventDefault()
       focus(lines[index + 1].id)
     }
@@ -82,7 +86,6 @@ export function LineRow({ line, number, member, result, isLast }: Props) {
   const value = result?.value
   const drawable = !!value && spaceDim(value) > 0
   const isMatrixWithBasis = value?.kind === 'matrix' && drawable
-  const isNote = result?.isNote && line.text.trim() !== ''
 
   return (
     <ContextMenu>
@@ -126,13 +129,15 @@ export function LineRow({ line, number, member, result, isLast }: Props) {
 
         {/* Right padding keeps the text clear of the row actions (one or two buttons). */}
         <div className={cn('min-w-0 flex-1 py-1.5', isMatrixWithBasis ? 'pr-14' : 'pr-8')}>
-          <input
+          <AutoTextarea
             ref={inputRef}
             value={line.text}
+            wrap={isNoteText ? 'soft' : 'off'}
             spellCheck={false}
             autoComplete="off"
             placeholder={isLast ? 'type a definition, e.g. v = (1, 2, 3)' : ''}
-            onChange={(e) => setText(line.id, e.target.value)}
+            // One sheet line: pasted line breaks become spaces.
+            onChange={(e) => setText(line.id, e.target.value.replace(/\r?\n/g, ' '))}
             onKeyDown={onKeyDown}
             onContextMenuCapture={(e) => {
               // With text selected, keep the browser's own menu (copy / paste).
@@ -141,7 +146,7 @@ export function LineRow({ line, number, member, result, isLast }: Props) {
             }}
             className={cn(
               'w-full bg-transparent font-mono text-sm outline-none placeholder:text-muted-foreground/50',
-              isNote && 'text-muted-foreground italic',
+              isNoteText && 'font-sans text-[13px] leading-snug text-muted-foreground',
             )}
           />
           {result?.error ? (
@@ -242,6 +247,16 @@ export function LineRow({ line, number, member, result, isLast }: Props) {
       </ContextMenuContent>
     </ContextMenu>
   )
+}
+
+/**
+ * In a wrapped note, ArrowUp / ArrowDown first move the caret through the note's own rows
+ * (ending at its start / end); only from there do they go to the neighbouring line.
+ */
+function caretMovesWithin(el: HTMLTextAreaElement, dir: -1 | 1): boolean {
+  const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 20
+  if (el.scrollHeight < lineHeight * 1.5) return false
+  return dir < 0 ? el.selectionStart > 0 : el.selectionEnd < el.value.length
 }
 
 /** Is a #rrggbb color light enough that white on it would be hard to read? */

@@ -38,7 +38,7 @@ Picture: values are plain numbers; a graph setting only decides how 3D is drawn 
 Angles follow the graph's setting (degrees by default; see update_graph_settings).
 Errors are per line; lines that depend on a broken line report that too. Unknown names are listed as "undefined" — define them (often as a slider) to fix it.
 
-Colors: each drawn line has a color (#rrggbb). Groups organize lines in the sidebar; names stay global.`
+Colors: each drawn line has a color (#rrggbb). Groups organize lines in the sidebar; names stay global. A group can have a description (shown under its name): use it to say what the group shows instead of a `// comment` line.`
 
 export function functionReference(): string {
   const out: string[] = ['# Built-in functions']

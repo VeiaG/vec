@@ -26,6 +26,8 @@ interface SLine {
   k?: 'g'
   /** Collapsed group. */
   x?: 1
+  /** Group description. */
+  d?: string
   /** Index (in this list) of the group header this line belongs to. */
   g?: number
 }
@@ -47,6 +49,7 @@ export function serialize(doc: Doc): SDoc {
         const g: SLine = { t: l.text, k: 'g' }
         if (!l.visible) g.h = 1
         if (l.collapsed) g.x = 1
+        if (l.description?.trim()) g.d = l.description
         return g
       }
       const s: SLine = { t: l.text, c: l.color }
@@ -71,7 +74,15 @@ export function deserialize(input: unknown): Doc | null {
   const ids = raw.map(() => newId())
   const lines: Line[] = raw.map((s, i) =>
     s.k === 'g'
-      ? { id: ids[i], text: s.t, color: '', visible: !s.h, kind: 'group' as const, ...(s.x ? { collapsed: true } : {}) }
+      ? {
+          id: ids[i],
+          text: s.t,
+          color: '',
+          visible: !s.h,
+          kind: 'group' as const,
+          ...(s.x ? { collapsed: true } : {}),
+          ...(typeof s.d === 'string' && s.d.trim() ? { description: s.d } : {}),
+        }
       : {
           id: ids[i],
           text: s.t,

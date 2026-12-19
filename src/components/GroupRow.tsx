@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowDown, ArrowUp, ChevronRight, Eye, EyeOff, Folder, FolderOpen, GripVertical, Pencil, Plus, Trash2, Ungroup } from 'lucide-react'
+import { AlignLeft, ArrowDown, ArrowUp, ChevronRight, Eye, EyeOff, Folder, FolderOpen, GripVertical, Pencil, Plus, Trash2, Ungroup } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -15,6 +15,7 @@ import type { DocResult } from '@/lang/evaluate'
 import { canMove, membersOf, visibleRows } from '@/state/groups'
 import { useStore, type Line } from '@/state/store'
 import { cn } from '@/lib/utils'
+import { AutoTextarea } from './AutoTextarea'
 
 /** A group header in the sidebar: name, collapse, visibility of everything in it. */
 export function GroupRow({ line, result }: { line: Line; result: DocResult }) {
@@ -24,6 +25,28 @@ export function GroupRow({ line, result }: { line: Line; result: DocResult }) {
   const focusId = useStore((s) => s.focusId)
   const focusCaret = useStore((s) => s.focusCaret)
   const s = useStore.getState()
+  // The description field shows when there is one, or while it's being written.
+  const [describing, setDescribing] = useState(false)
+  const descRef = useRef<HTMLTextAreaElement>(null)
+  const hasDescription = !!line.description?.trim()
+
+  useEffect(() => {
+    if (!describing) return
+    // After the context menu has closed and handed focus back.
+    const t = setTimeout(() => {
+      const el = descRef.current
+      if (!el) return
+      el.focus()
+      el.setSelectionRange(el.value.length, el.value.length)
+    }, 60)
+    return () => clearTimeout(t)
+  }, [describing])
+
+  const finishDescription = () => {
+    setDescribing(false)
+    const text = useStore.getState().lines.find((l) => l.id === line.id)?.description
+    if (text !== undefined && !text.trim()) s.patch(line.id, { description: undefined })
+  }
 
   useEffect(() => {
     if (focusId !== line.id || !inputRef.current) return
@@ -108,6 +131,26 @@ export function GroupRow({ line, result }: { line: Line; result: DocResult }) {
             onKeyDown={onKeyDown}
             className={cn('w-full bg-transparent text-sm font-semibold outline-none', !line.visible && 'text-muted-foreground')}
           />
+          {hasDescription || describing ? (
+            <AutoTextarea
+              ref={descRef}
+              value={line.description ?? ''}
+              spellCheck={false}
+              placeholder="What this group shows"
+              aria-label="Group description"
+              onChange={(e) => s.patch(line.id, { description: e.target.value })}
+              onFocus={() => setDescribing(true)}
+              onBlur={finishDescription}
+              onKeyDown={(e) => {
+                // Enter or Esc finishes; Shift+Enter starts a new paragraph.
+                if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Escape') {
+                  e.preventDefault()
+                  e.currentTarget.blur()
+                }
+              }}
+              className="mt-0.5 w-full bg-transparent text-xs leading-snug text-muted-foreground outline-none placeholder:text-muted-foreground/50"
+            />
+          ) : null}
           <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
             <span>
               {defs.length} line{defs.length === 1 ? '' : 's'}
@@ -150,6 +193,9 @@ export function GroupRow({ line, result }: { line: Line; result: DocResult }) {
         </ContextMenuItem>
         <ContextMenuItem onClick={() => s.focus(line.id)}>
           <Pencil /> Rename
+        </ContextMenuItem>
+        <ContextMenuItem onClick={() => setDescribing(true)}>
+          <AlignLeft /> {hasDescription ? 'Edit description' : 'Add description'}
         </ContextMenuItem>
         <ContextMenuItem onClick={toggleCollapsed}>
           <ChevronRight /> {line.collapsed ? 'Expand' : 'Collapse'}

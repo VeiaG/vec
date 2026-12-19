@@ -66,6 +66,13 @@ describe('groups', () => {
     expect(back[2].group).toBe(back[1].id)
   })
 
+  it('keeps a group description, and drops an empty one', () => {
+    const doc = (lines: Line[]) => ({ lines, angle: 'deg' as const, view: 'auto' as const, projection: 'persp' as const, coords: 'z-up' as const })
+    const s = serialize(doc([G('g', { description: 'Where the camera looks' }), G('h', { description: '  ' })]))
+    expect(s.l.map((l) => l.d)).toEqual(['Where the camera looks', undefined])
+    expect(deserialize(s)!.lines.map((l) => l.description)).toEqual(['Where the camera looks', undefined])
+  })
+
   it('keeps the coordinate system', () => {
     for (const coords of ['z-up', 'y-up', 'y-up-left'] as const) {
       const d = deserialize(serialize({ lines: [], angle: 'deg', view: 'auto', projection: 'persp', coords }))!

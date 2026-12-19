@@ -25,6 +25,8 @@ export interface Line {
   group?: string
   /** Group headers: members hidden in the sidebar (still evaluated and drawn). */
   collapsed?: boolean
+  /** Group headers: what the group shows, under its name. */
+  description?: string
 }
 
 export type ViewMode = 'auto' | '2d' | '3d'

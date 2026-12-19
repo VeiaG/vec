@@ -14,7 +14,7 @@ import { fullReference } from './reference.ts'
 
 const INSTRUCTIONS = `Vec is a playground for vectors and linear algebra (vec.veiag.dev). A graph is a list of lines in a small math language; every drawable value (vectors, points, planes, segments, matrices' bases, labels) appears in a 2D/3D picture that the user sees live in their browser.
 
-These tools work on the user's cloud graphs. Before writing lines, call get_language_reference once: the language is not JavaScript or Python. Lines are numbered from 1. Editing tools return the graph with each line's computed value or error (for big graphs only the changed lines and any errors), so check it and fix errors. Batch your edits: add_lines and update_lines take many lines per call, lines can carry a color, and groups ({group, color, lines}) organize a scene — lines in a group share its color unless they set one. replace_lines rewrites everything (groups included) in one call. 3D is drawn Z-up by default; if the user follows a book or engine where Y points up, set update_graph_settings coordinates to "y-up" (right-handed, OpenGL) or "y-up-left" (left-handed: Unity, DirectX, +Z into the screen). Use sliders (\`t = 30\`) to make things adjustable. Give the user the graph's link when you create one.`
+These tools work on the user's cloud graphs. Before writing lines, call get_language_reference once: the language is not JavaScript or Python. Lines are numbered from 1. Editing tools return the graph with each line's computed value or error (for big graphs only the changed lines and any errors), so check it and fix errors. Batch your edits: add_lines and update_lines take many lines per call, lines can carry a color, and groups ({group, color, description, lines}) organize a scene — lines in a group share its color unless they set one. Say what a group shows in its description, not in a \`// comment\` line above it: a comment is a line of its own and stays behind when lines move into groups. replace_lines rewrites everything (groups included) in one call. 3D is drawn Z-up by default; if the user follows a book or engine where Y points up, set update_graph_settings coordinates to "y-up" (right-handed, OpenGL) or "y-up-left" (left-handed: Unity, DirectX, +Z into the screen). Use sliders (\`t = 30\`) to make things adjustable. Give the user the graph's link when you create one.`
 
 const id = z.string().describe('Graph id (starts with "c"), from list_graphs')
 const lineNo = z.number().int().min(1).describe('Line number, as shown by get_graph (1 = first line)')
@@ -32,13 +32,14 @@ const item = z.union([
   z.strictObject({
     group: z.string().min(1).describe('Group name'),
     color: color.optional().describe('Color for the group’s lines that don’t set one'),
+    description: z.string().optional().describe('What the group shows, a sentence or two; shown under its name'),
     collapsed: z.boolean().optional(),
     hidden: z.boolean().optional(),
     lines: z.array(lineSpec),
   }),
 ])
 type Item = z.infer<typeof item>
-const items = z.array(item).max(1000).describe('Lines in order; an item is a line (string or {text, color?, hidden?}) or a group {group, color?, lines}')
+const items = z.array(item).max(1000).describe('Lines in order; an item is a line (string or {text, color?, hidden?}) or a group {group, color?, description?, lines}')
 const coords = z.enum(['z-up', 'y-up', 'y-up-left']).describe('Coordinate system for 3D')
 
 interface Deps {
@@ -170,6 +171,11 @@ export function createVecMcp({ db, cfg, graphs, limitWrites }: Deps, user: Membe
     return header
   }
 
+  const setDescription = (header: Line, text: string) => {
+    if (text.trim()) header.d = text
+    else delete header.d
+  }
+
   /** A new line: explicit color, else its group's color, else the least used palette color. */
   const makeLine = (doc: Doc, spec: LineSpec, group: Line | null, extra: Line[] = [], groupFallback?: string): Line => {
     const s = typeof spec === 'string' ? { text: spec } : spec
@@ -200,6 +206,7 @@ export function createVecMcp({ db, cfg, graphs, limitWrites }: Deps, user: Membe
       if (typeof item === 'object' && 'group' in item) {
         const header: Line = { t: item.group, k: 'g', group: null }
         if (item.collapsed) header.x = 1
+        if (item.description?.trim()) header.d = item.description
         if (item.hidden) header.h = 1
         out.push(header)
         // Without a color of their own, a group's lines share one: the group's, or the first line's.
@@ -241,16 +248,17 @@ export function createVecMcp({ db, cfg, graphs, limitWrites }: Deps, user: Membe
     {
       title: 'Add lines',
       description:
-        'Insert lines. Each line is a string or {text, color?, hidden?}. By default they go at the end; with `group`, at the end of that group (created at the insert position if missing). Lines added to a group without a color take the group’s color (its first line’s).',
+        'Insert lines. Each line is a string or {text, color?, hidden?}. By default they go at the end; with `group`, at the end of that group (created at the insert position if missing). Lines added to a group without a color take the group’s color (its first line’s). `group_description` sets the group’s description.',
       inputSchema: z.strictObject({
         graph_id: id,
         lines: z.array(lineSpec).min(1).max(500),
         after_line: z.number().int().min(0).optional().describe('Insert after this line number; 0 = at the top. Default: at the end.'),
         group: z.string().optional().describe('Name of a group to put the lines in'),
         group_color: color.optional().describe('Color for a group created here (its lines take it unless they set their own)'),
+        group_description: z.string().optional().describe('Description of that group, shown under its name (replaces an existing one)'),
       }),
     },
-    ({ graph_id, lines, after_line, group, group_color }) =>
+    ({ graph_id, lines, after_line, group, group_color, group_description }) =>
       run(() => {
         const { row, doc } = load(graph_id)
         let at = after_line === undefined ? doc.lines.length : Math.min(after_line, doc.lines.length)
@@ -259,6 +267,7 @@ export function createVecMcp({ db, cfg, graphs, limitWrites }: Deps, user: Membe
         if (group) {
           const existed = doc.lines.some((l) => l.k === 'g' && l.t === group)
           header = groupNamed(doc, group, at)
+          if (group_description !== undefined) setDescription(header, group_description)
           if (existed) {
             const members = doc.lines.filter((l) => l.group === header)
             at = doc.lines.indexOf(members.at(-1) ?? header) + 1
@@ -278,7 +287,9 @@ export function createVecMcp({ db, cfg, graphs, limitWrites }: Deps, user: Membe
           fallback ??= header && !groupColor(doc, header) ? added.at(-1)!.c : undefined
         }
         doc.lines.splice(at, 0, ...added)
-        return save(row, doc, `Added ${added.length} line${added.length === 1 ? '' : 's'}.`, new Set(added))
+        const changed = new Set(added)
+        if (header && group_description !== undefined) changed.add(header) // show the new description
+        return save(row, doc, `Added ${added.length} line${added.length === 1 ? '' : 's'}.`, changed)
       }),
   )
 
@@ -287,7 +298,7 @@ export function createVecMcp({ db, cfg, graphs, limitWrites }: Deps, user: Membe
     {
       title: 'Change lines',
       description:
-        'Change several lines at once: text, color, visibility, the basis of a matrix, or the group (a group name, created at the end if missing; null takes the line out of its group). For a group header, `text` renames the group and `hidden` hides all its lines. Line numbers refer to the graph before this call.',
+        'Change several lines at once: text, color, visibility, the basis of a matrix, or the group (a group name, created at the end if missing; null takes the line out of its group). For a group header, `text` renames the group, `description` sets what it shows ("" removes it) and `hidden` hides all its lines. Line numbers refer to the graph before this call.',
       inputSchema: z.strictObject({
         graph_id: id,
         changes: z
@@ -298,6 +309,7 @@ export function createVecMcp({ db, cfg, graphs, limitWrites }: Deps, user: Membe
               color: color.optional(),
               hidden: z.boolean().optional(),
               show_basis: z.boolean().optional().describe('For a matrix line: draw its basis vectors'),
+              description: z.string().optional().describe('For a group header: its description, shown under the name ("" removes it)'),
               group: z.string().nullable().optional().describe('Move the line into this group (null: out of any group)'),
             }),
           )
@@ -322,6 +334,10 @@ export function createVecMcp({ db, cfg, graphs, limitWrites }: Deps, user: Membe
           if (c.show_basis !== undefined && l.k !== 'g') {
             if (c.show_basis) l.b = 1
             else delete l.b
+          }
+          if (c.description !== undefined) {
+            if (l.k !== 'g') throw new HttpError(400, 'bad_line', `Line ${c.line} isn't a group header; only groups have a description.`)
+            setDescription(l, c.description)
           }
           if (c.group !== undefined && l.k !== 'g') {
             const g = c.group === null ? null : groupNamed(doc, c.group)
@@ -370,7 +386,7 @@ export function createVecMcp({ db, cfg, graphs, limitWrites }: Deps, user: Membe
     {
       title: 'Rewrite a graph',
       description:
-        'Replace all lines at once, groups included: an item is a line (string or {text, color?, hidden?}) or a group {group, color?, collapsed?, hidden?, lines}. A group’s lines without a color share the group’s color (or its first line’s). Lines whose text is unchanged keep their color and slider settings. Use it to restructure a whole scene in one call.',
+        'Replace all lines at once, groups included: an item is a line (string or {text, color?, hidden?}) or a group {group, color?, description?, collapsed?, hidden?, lines}. A group’s lines without a color share the group’s color (or its first line’s). Lines whose text is unchanged keep their color and slider settings. Use it to restructure a whole scene in one call.',
       inputSchema: z.strictObject({ graph_id: id, lines: items }),
       annotations: { destructiveHint: true },
     },

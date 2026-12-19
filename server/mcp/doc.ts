@@ -16,6 +16,8 @@ export interface SLine {
   b?: 1
   k?: 'g'
   x?: 1
+  /** Group description. */
+  d?: string
   g?: number
 }
 export interface SDoc {
@@ -46,6 +48,7 @@ export interface Line {
   b?: 1
   k?: 'g'
   x?: 1
+  d?: string
   group: Line | null
 }
 
@@ -113,6 +116,8 @@ export interface LineReport {
   text: string
   kind: 'definition' | 'group' | 'note'
   group?: string
+  /** Group headers: the description under the name. */
+  description?: string
   color?: string
   hidden?: true
   name?: string
@@ -134,7 +139,10 @@ export function report(doc: Doc): LineReport[] {
     const r: LineReport = { line: i + 1, text: l.t, kind: l.k === 'g' ? 'group' : 'definition' }
     if (l.group) r.group = l.group.t
     if (l.h) r.hidden = true
-    if (l.k === 'g') return r
+    if (l.k === 'g') {
+      if (l.d?.trim()) r.description = l.d
+      return r
+    }
     r.color = l.c
     const lr = res.lines.get(ids[i])
     if (!lr || lr.isNote) {
@@ -177,7 +185,10 @@ export function listing(name: string, id: string, doc: Doc, only?: Set<Line>): s
   const body = shown.map((r) => {
     const n = String(r.line).padStart(3)
     const indent = r.group ? '    ' : ''
-    if (r.kind === 'group') return `${n}  [group] ${r.text}${r.hidden ? '  (hidden)' : ''}`
+    if (r.kind === 'group') {
+      const about = r.description ? `\n       description: ${r.description.trim().split('\n').join('\n       ')}` : ''
+      return `${n}  [group] ${r.text}${r.hidden ? '  (hidden)' : ''}${about}`
+    }
     let out = `${n}  ${indent}${r.text || '(empty)'}`
     if (r.error) out += `\n       ${indent}✗ ${r.error}`
     else if (r.value !== undefined && r.kind === 'definition') out += `\n       ${indent}= ${r.value}  · ${r.type}`
